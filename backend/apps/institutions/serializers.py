@@ -1,0 +1,291 @@
+from rest_framework import serializers
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db.models import Q
+from django.contrib.auth import get_user_model
+from apps.core.access import manageable_institution_ids
+from apps.identity.models import RoleAssignment
+from .models import AcademicYear, CalendarEvent, CalendarTrack, Campus, ClassGroup, Course, CourseOffering, Department, Faculty, Institution, Programme, ProgrammeCohort, ProgrammeCurriculumCourse, ProgrammeCurriculumVersion, Semester, StudentPeriodStanding, StudentProgrammeEnrolment
+
+class ScopedForeignKeySerializer(serializers.ModelSerializer):
+    scoped_relations = {}
+
+    def get_fields(self):
+        fields = super().get_fields()
+        request = self.context.get("request")
+        if request is None or not request.user.is_authenticated:
+            return fields
+        ids = manageable_institution_ids(request.user)
+        if ids is None:
+            return fields
+        for name, (model, path) in self.scoped_relations.items():
+            if name in fields:
+                queryset = model.objects.all()
+                fields[name].queryset = queryset.filter(**{f"{path}__in": ids}) if ids else queryset.none()
+        return fields
+
+    @staticmethod
+    def validate_model(instance):
+        try:
+            instance.clean()
+        except DjangoValidationError as error:
+            detail = error.message_dict if hasattr(error, "message_dict") else error.messages
+            raise serializers.ValidationError(detail) from error
+
+class InstitutionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Institution
+        fields = ["id", "name", "code", "is_active", "created_at"]
+        read_only_fields = ["id", "created_at"]
+
+class CampusSerializer(ScopedForeignKeySerializer):
+    scoped_relations = {"institution": (Institution, "pk")}
+    class Meta:
+        model = Campus
+        fields = ["id", "institution", "name", "code", "is_active"]
+        read_only_fields = ["id"]
+
+class CalendarTrackSerializer(ScopedForeignKeySerializer):
+    scoped_relations = {"institution": (Institution, "pk")}
+    class Meta:
+        model = CalendarTrack
+        fields = ["id", "institution", "name", "code", "is_active", "created_at"]
+        read_only_fields = ["id", "created_at"]
+
+class FacultySerializer(ScopedForeignKeySerializer):
+    scoped_relations = {"institution": (Institution, "pk")}
+    class Meta:
+        model = Faculty
+        fields = ["id", "institution", "name", "code", "is_active"]
+        read_only_fields = ["id"]
+
+class DepartmentSerializer(ScopedForeignKeySerializer):
+    scoped_relations = {"faculty": (Faculty, "institution_id")}
+    institution = serializers.UUIDField(source="faculty.institution_id", read_only=True)
+    class Meta:
+        model = Department
+        fields = ["id", "faculty", "institution", "name", "code", "is_active"]
+        read_only_fields = ["id", "institution"]
+
+class ProgrammeSerializer(ScopedForeignKeySerializer):
+    scoped_relations = {"department": (Department, "faculty__institution_id")}
+    class Meta:
+        model = Programme
+        fields = ["id", "department", "name", "code", "award_type", "is_active"]
+        read_only_fields = ["id"]
+
+class CourseSerializer(ScopedForeignKeySerializer):
+    scoped_relations = {"institution": (Institution, "pk")}
+    class Meta:
+        model = Course
+        fields = ["id", "institution", "code", "title", "description", "is_active", "created_at"]
+        read_only_fields = ["id", "created_at"]
+
+class ProgrammeCurriculumCourseSerializer(ScopedForeignKeySerializer):
+    scoped_relations = {
+        "curriculum_version": (ProgrammeCurriculumVersion, "programme__department__faculty__institution_id"),
+        "course": (Course, "institution_id"),
+    }
+    class Meta:
+        model = ProgrammeCurriculumCourse
+        fields = ["id", "curriculum_version", "course", "recommended_level", "recommended_period", "credits", "is_required", "notes"]
+        read_only_fields = ["id"]
+    def validate(self, attrs):
+        instance = self.instance or ProgrammeCurriculumCourse()
+        for key, value in attrs.items():
+            setattr(instance, key, value)
+        self.validate_model(instance)
+        return attrs
+
+class ProgrammeCurriculumVersionSerializer(ScopedForeignKeySerializer):
+    scoped_relations = {"programme": (Programme, "department__faculty__institution_id")}
+    class Meta:
+        model = ProgrammeCurriculumVersion
+        fields = ["id", "programme", "version", "name", "effective_from", "effective_to", "status", "created_at"]
+        read_only_fields = ["id", "status", "created_at"]
+    def validate(self, attrs):
+        instance = self.instance or ProgrammeCurriculumVersion()
+        for key, value in attrs.items():
+            setattr(instance, key, value)
+        self.validate_model(instance)
+        return attrs
+
+class AcademicYearSerializer(ScopedForeignKeySerializer):
+    scoped_relations = {"calendar_track": (CalendarTrack, "institution_id")}
+    institution = serializers.UUIDField(source="calendar_track.institution_id", read_only=True)
+    is_current = serializers.BooleanField(read_only=True)
+    class Meta:
+        model = AcademicYear
+        fields = ["id", "calendar_track", "institution", "name", "starts_on", "ends_on", "status", "is_current"]
+        read_only_fields = ["id", "institution", "status", "is_current"]
+    def validate(self, attrs):
+        instance = self.instance or AcademicYear()
+        for key, value in attrs.items():
+            setattr(instance, key, value)
+        self.validate_model(instance)
+        return attrs
+
+class SemesterSerializer(ScopedForeignKeySerializer):
+    scoped_relations = {"academic_year": (AcademicYear, "calendar_track__institution_id")}
+    class Meta:
+        model = Semester
+        fields = ["id", "academic_year", "name", "number", "starts_on", "ends_on", "registration_opens_on", "registration_closes_on"]
+        read_only_fields = ["id"]
+    def validate(self, attrs):
+        instance = self.instance or Semester()
+        for key, value in attrs.items():
+            setattr(instance, key, value)
+        self.validate_model(instance)
+        return attrs
+
+class CourseOfferingSerializer(ScopedForeignKeySerializer):
+    scoped_relations = {
+        "course": (Course, "institution_id"),
+        "semester": (Semester, "academic_year__calendar_track__institution_id"),
+        "programme": (Programme, "department__faculty__institution_id"),
+        "curriculum_requirement": (ProgrammeCurriculumCourse, "curriculum_version__programme__department__faculty__institution_id"),
+    }
+    course_code = serializers.CharField(source="course.code", read_only=True)
+    course_title = serializers.CharField(source="course.title", read_only=True)
+    semester_name = serializers.CharField(source="semester.name", read_only=True)
+    academic_year_name = serializers.CharField(source="semester.academic_year.name", read_only=True)
+    institution = serializers.UUIDField(source="course.institution_id", read_only=True)
+    is_available = serializers.BooleanField(read_only=True)
+
+    class Meta:
+        model = CourseOffering
+        fields = ["id", "institution", "course", "course_code", "course_title", "semester", "semester_name", "academic_year_name", "programme", "curriculum_requirement", "offering_code", "status", "is_available", "created_at"]
+        read_only_fields = ["id", "institution", "status", "is_available", "created_at"]
+
+    def validate(self, attrs):
+        instance = self.instance or CourseOffering()
+        for key, value in attrs.items():
+            setattr(instance, key, value)
+        self.validate_model(instance)
+        return attrs
+
+class ClassGroupSerializer(ScopedForeignKeySerializer):
+    scoped_relations = {"offering": (CourseOffering, "course__institution_id")}
+    institution = serializers.UUIDField(source="offering.course.institution_id", read_only=True)
+    offering_code = serializers.CharField(source="offering.offering_code", read_only=True)
+    course_code = serializers.CharField(source="offering.course.code", read_only=True)
+    semester_name = serializers.CharField(source="offering.semester.name", read_only=True)
+    offering_status = serializers.CharField(source="offering.status", read_only=True)
+
+    class Meta:
+        model = ClassGroup
+        fields = ["id", "institution", "offering", "offering_code", "course_code", "semester_name", "offering_status", "code", "name", "capacity", "is_available", "created_at"]
+        read_only_fields = ["id", "institution", "offering_code", "course_code", "semester_name", "offering_status", "created_at"]
+
+    def validate(self, attrs):
+        instance = self.instance or ClassGroup()
+        for key, value in attrs.items():
+            setattr(instance, key, value)
+        self.validate_model(instance)
+        return attrs
+
+class CalendarEventSerializer(ScopedForeignKeySerializer):
+    scoped_relations = {
+        "academic_year": (AcademicYear, "calendar_track__institution_id"),
+        "semester": (Semester, "academic_year__calendar_track__institution_id"),
+    }
+    class Meta:
+        model = CalendarEvent
+        fields = ["id", "academic_year", "semester", "title", "event_type", "starts_on", "ends_on", "description", "is_published"]
+        read_only_fields = ["id", "is_published"]
+    def validate(self, attrs):
+        instance = self.instance or CalendarEvent()
+        for key, value in attrs.items():
+            setattr(instance, key, value)
+        self.validate_model(instance)
+        return attrs
+
+class ProgrammeCohortSerializer(ScopedForeignKeySerializer):
+    scoped_relations = {
+        "programme": (Programme, "department__faculty__institution_id"),
+        "curriculum_version": (ProgrammeCurriculumVersion, "programme__department__faculty__institution_id"),
+        "entry_semester": (Semester, "academic_year__calendar_track__institution_id"),
+    }
+    class Meta:
+        model = ProgrammeCohort
+        fields = ["id", "programme", "curriculum_version", "entry_semester", "label", "status", "created_at"]
+        read_only_fields = ["id", "status", "created_at"]
+    def validate(self, attrs):
+        instance = self.instance or ProgrammeCohort()
+        for key, value in attrs.items():
+            setattr(instance, key, value)
+        self.validate_model(instance)
+        return attrs
+
+class StudentProgrammeEnrolmentSerializer(ScopedForeignKeySerializer):
+    scoped_relations = {
+        "student": (get_user_model(), "role_assignments__institution_id"),
+        "cohort": (ProgrammeCohort, "programme__department__faculty__institution_id"),
+        "start_semester": (Semester, "academic_year__calendar_track__institution_id"),
+        "end_semester": (Semester, "academic_year__calendar_track__institution_id"),
+    }
+    student_email = serializers.EmailField(source="student.email", read_only=True)
+    student_first_name = serializers.CharField(source="student.first_name", read_only=True)
+    student_last_name = serializers.CharField(source="student.last_name", read_only=True)
+    cohort_label = serializers.CharField(source="cohort.label", read_only=True)
+    programme_name = serializers.CharField(source="cohort.programme.name", read_only=True)
+    programme_code = serializers.CharField(source="cohort.programme.code", read_only=True)
+    start_period_name = serializers.CharField(source="start_semester.name", read_only=True)
+    start_period_year = serializers.CharField(source="start_semester.academic_year.name", read_only=True)
+    end_period_name = serializers.CharField(source="end_semester.name", read_only=True, allow_null=True)
+    end_period_year = serializers.CharField(source="end_semester.academic_year.name", read_only=True, allow_null=True)
+    class Meta:
+        model = StudentProgrammeEnrolment
+        fields = ["id", "student", "student_email", "student_first_name", "student_last_name", "cohort", "cohort_label", "programme_name", "programme_code", "start_semester", "start_period_name", "start_period_year", "effective_from", "end_semester", "end_period_name", "end_period_year", "effective_to", "status", "end_reason", "created_by", "created_at"]
+        read_only_fields = ["id", "end_semester", "effective_to", "status", "end_reason", "created_by", "created_at"]
+    def validate(self, attrs):
+        instance = self.instance or StudentProgrammeEnrolment()
+        for key, value in attrs.items():
+            setattr(instance, key, value)
+        self.validate_model(instance)
+        if instance.cohort_id and instance.cohort.status != ProgrammeCohort.Status.OPEN:
+            raise serializers.ValidationError({"cohort": "Only open cohorts can receive student enrolments."})
+        if instance.student_id and instance.cohort_id and instance.effective_from:
+            institution_id = instance.cohort.programme.department.faculty.institution_id
+            assignment_exists = RoleAssignment.objects.filter(
+                user_id=instance.student_id,
+                role=RoleAssignment.Role.STUDENT,
+                institution_id=institution_id,
+            ).filter(
+                Q(starts_at__isnull=True) | Q(starts_at__lte=instance.effective_from),
+                Q(ends_at__isnull=True) | Q(ends_at__gte=instance.effective_from),
+            ).exists()
+            if not assignment_exists:
+                raise serializers.ValidationError({"student": "The user must have an active student role at this institution on the enrolment start date."})
+        return attrs
+
+class EndStudentProgrammeEnrolmentSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(choices=[
+        StudentProgrammeEnrolment.Status.SUSPENDED,
+        StudentProgrammeEnrolment.Status.COMPLETED,
+        StudentProgrammeEnrolment.Status.WITHDRAWN,
+        StudentProgrammeEnrolment.Status.TRANSFERRED,
+    ])
+    effective_to = serializers.DateField()
+    end_semester = serializers.PrimaryKeyRelatedField(queryset=Semester.objects.all(), required=False, allow_null=True)
+    end_reason = serializers.CharField(required=False, allow_blank=True, default="")
+
+class StudentPeriodStandingSerializer(ScopedForeignKeySerializer):
+    scoped_relations = {
+        "enrolment": (StudentProgrammeEnrolment, "cohort__programme__department__faculty__institution_id"),
+        "semester": (Semester, "academic_year__calendar_track__institution_id"),
+    }
+    semester_name = serializers.CharField(source="semester.name", read_only=True)
+    academic_year_name = serializers.CharField(source="semester.academic_year.name", read_only=True)
+    enrolment_student_email = serializers.EmailField(source="enrolment.student.email", read_only=True)
+    enrolment_cohort_label = serializers.CharField(source="enrolment.cohort.label", read_only=True)
+    class Meta:
+        model = StudentPeriodStanding
+        fields = ["id", "enrolment", "semester", "semester_name", "academic_year_name", "enrolment_student_email", "enrolment_cohort_label", "level", "standing", "notes", "recorded_by", "recorded_at"]
+        read_only_fields = ["id", "recorded_by", "recorded_at"]
+    def validate(self, attrs):
+        instance = self.instance or StudentPeriodStanding()
+        for key, value in attrs.items():
+            setattr(instance, key, value)
+        self.validate_model(instance)
+        return attrs
+
