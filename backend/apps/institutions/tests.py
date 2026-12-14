@@ -1,13 +1,15 @@
-from datetime import date
+from datetime import date, timedelta
 
 from django.core.exceptions import ValidationError
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
+from apps.admissions.models import StudentIdentifierRule, StudentProfile
 from apps.identity.models import RoleAssignment, User
 from apps.core.models import AuditEvent
-from .models import AcademicYear, CalendarEvent, CalendarTrack, ClassGroup, Course, CourseOffering, Department, Faculty, Institution, Programme, ProgrammeCohort, ProgrammeCurriculumCourse, ProgrammeCurriculumVersion, Semester, StudentPeriodStanding, StudentProgrammeEnrolment
+from .models import AcademicYear, CalendarEvent, CalendarTrack, ClassGroup, Course, CourseOffering, CourseRegistration, CourseRegistrationHistory, Department, Faculty, Institution, LecturerAssignment, Programme, ProgrammeCohort, ProgrammeCurriculumCourse, ProgrammeCurriculumVersion, RegistrationRule, Semester, StudentPeriodStanding, StudentProgrammeEnrolment
 
 
 class InstitutionalScopePermissionTests(APITestCase):
@@ -507,3 +509,445 @@ class CourseOfferingTests(APITestCase):
             "offering": first.data["id"], "code": "A", "name": "Class A", "capacity": 0,
         }, format="json")
         self.assertEqual(invalid_group.status_code, status.HTTP_400_BAD_REQUEST)
+
+
+class LecturerAssignmentTests(APITestCase):
+    def setUp(self):
+        self.institution = Institution.objects.create(name="Lecturer Demo University", code="LECTURE-DEMO")
+        self.other_institution = Institution.objects.create(name="Other Lecturer University", code="LECTURE-OTHER")
+        self.faculty = Faculty.objects.create(institution=self.institution, name="Applied Science", code="AS")
+        self.department = Department.objects.create(faculty=self.faculty, name="Computing", code="COMP")
+        self.other_faculty = Faculty.objects.create(institution=self.institution, name="Business", code="BUS")
+        self.other_department = Department.objects.create(faculty=self.other_faculty, name="Accounting", code="ACC")
+        self.programme = Programme.objects.create(department=self.department, name="HND Computing", code="HND-COMP", award_type="hnd")
+        self.track = CalendarTrack.objects.create(institution=self.institution, name="Main", code="MAIN")
+        self.year = AcademicYear.objects.create(calendar_track=self.track, name="2026/27", starts_on=date(2026, 9, 1), ends_on=date(2027, 8, 31))
+        self.semester = Semester.objects.create(academic_year=self.year, name="Semester 1", number=1, starts_on=date(2026, 9, 1), ends_on=date(2027, 1, 15))
+        self.course = Course.objects.create(institution=self.institution, code="COMP101", title="Computing Foundations")
+        self.offering = CourseOffering.objects.create(course=self.course, semester=self.semester, programme=self.programme, offering_code="COMP101-A")
+
+        self.registrar = User.objects.create_user(email="lecturer-registrar@example.test", password="NotARealPassword-123")
+        RoleAssignment.objects.create(user=self.registrar, role=RoleAssignment.Role.REGISTRAR, scope=RoleAssignment.Scope.INSTITUTION, institution=self.institution)
+        self.lecturer = User.objects.create_user(email="lecturer@example.test", password="NotARealPassword-123", first_name="Ada", last_name="Lecturer")
+        RoleAssignment.objects.create(user=self.lecturer, role=RoleAssignment.Role.LECTURER, scope=RoleAssignment.Scope.DEPARTMENT, department=self.department)
+        self.other_lecturer = User.objects.create_user(email="other-lecturer@example.test", password="NotARealPassword-123")
+        RoleAssignment.objects.create(user=self.other_lecturer, role=RoleAssignment.Role.LECTURER, scope=RoleAssignment.Scope.DEPARTMENT, department=self.other_department)
+
+    def authenticate_as(self, user):
+        self.client.force_authenticate(user=user)
+
+    def test_registrar_assigns_lecturer_and_lecturer_can_read_only_own_assignment(self):
+        self.authenticate_as(self.registrar)
+        response = self.client.post(reverse("lecturer-assignment-list"), {
+            "offering": str(self.offering.pk),
+            "lecturer": str(self.lecturer.pk),
+            "is_primary": True,
+        }, format="json")
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        assignment_id = response.data["id"]
+        self.assertTrue(AuditEvent.objects.filter(action="lecturer_assignment.created", entity_id=assignment_id).exists())
+
+        self.authenticate_as(self.lecturer)
+        own = self.client.get(reverse("lecturer-assignment-list"))
+        self.assertEqual(own.status_code, status.HTTP_200_OK)
+        self.assertEqual([row["id"] for row in own.data["results"]], [assignment_id])
+        self.assertEqual(self.client.patch(reverse("lecturer-assignment-detail", args=[assignment_id]), {"is_primary": False}, format="json").status_code, status.HTTP_403_FORBIDDEN)
+
+        self.authenticate_as(self.other_lecturer)
+        self.assertEqual(self.client.get(reverse("lecturer-assignment-list")).data["results"], [])
+        self.assertEqual(self.client.get(reverse("lecturer-assignment-detail", args=[assignment_id])).status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_assignment_requires_active_lecturer_role_and_end_dates_must_be_valid(self):
+        unassigned = User.objects.create_user(email="not-lecturer@example.test", password="NotARealPassword-123")
+        self.authenticate_as(self.registrar)
+        response = self.client.post(reverse("lecturer-assignment-list"), {
+            "offering": str(self.offering.pk),
+            "lecturer": str(unassigned.pk),
+        }, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+        response = self.client.post(reverse("lecturer-assignment-list"), {
+            "offering": str(self.offering.pk),
+            "lecturer": str(self.lecturer.pk),
+            "starts_at": "2026-10-01",
+            "ends_at": "2026-09-01",
+        }, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+
+class RegistrationRuleTests(APITestCase):
+    def setUp(self):
+        self.institution = Institution.objects.create(name="Registration Demo University", code="REG-DEMO")
+        self.other_institution = Institution.objects.create(name="Other Registration University", code="REG-OTHER")
+        self.faculty = Faculty.objects.create(institution=self.institution, name="Applied Science", code="AS")
+        self.department = Department.objects.create(faculty=self.faculty, name="Computing", code="COMP")
+        self.programme = Programme.objects.create(department=self.department, name="HND Computing", code="HND-COMP", award_type="hnd")
+        self.track = CalendarTrack.objects.create(institution=self.institution, name="Main", code="MAIN")
+        self.year = AcademicYear.objects.create(calendar_track=self.track, name="2026/27", starts_on=date(2026, 9, 1), ends_on=date(2027, 8, 31))
+        self.semester = Semester.objects.create(academic_year=self.year, name="Semester 1", number=1, starts_on=date(2026, 9, 1), ends_on=date(2027, 1, 15))
+        self.registrar = User.objects.create_user(email="registration-registrar@example.test", password="NotARealPassword-123")
+        RoleAssignment.objects.create(user=self.registrar, role=RoleAssignment.Role.REGISTRAR, scope=RoleAssignment.Scope.INSTITUTION, institution=self.institution)
+        self.client.force_authenticate(self.registrar)
+
+    def test_registrar_creates_updates_and_audits_registration_rule(self):
+        response = self.client.post(reverse("registration-rule-list"), {
+            "institution": str(self.institution.pk),
+            "programme": str(self.programme.pk),
+            "semester": str(self.semester.pk),
+            "name": "HND 2026 Semester 1",
+            "opens_on": "2026-09-01",
+            "closes_on": "2026-09-15",
+            "maximum_credits": "18",
+            "require_prerequisites": True,
+            "require_prior_passes": True,
+            "require_financial_clearance": True,
+            "approval_mode": "hod",
+            "is_active": True,
+        }, format="json")
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        rule_id = response.data["id"]
+        self.assertTrue(AuditEvent.objects.filter(action="registration_rule.created", entity_id=rule_id).exists())
+
+        updated = self.client.patch(reverse("registration-rule-detail", args=[rule_id]), {
+            "approval_mode": "automatic",
+            "maximum_credits": "21",
+        }, format="json")
+        self.assertEqual(updated.status_code, status.HTTP_200_OK, updated.data)
+        self.assertEqual(updated.data["approval_mode"], "automatic")
+        self.assertTrue(AuditEvent.objects.filter(action="registration_rule.updated", entity_id=rule_id).exists())
+
+    def test_registration_rule_rejects_invalid_dates_cross_institution_scope_and_negative_credits(self):
+        invalid_dates = self.client.post(reverse("registration-rule-list"), {
+            "institution": str(self.institution.pk),
+            "programme": str(self.programme.pk),
+            "semester": str(self.semester.pk),
+            "name": "Invalid dates",
+            "opens_on": "2026-09-20",
+            "closes_on": "2026-09-10",
+        }, format="json")
+        self.assertEqual(invalid_dates.status_code, status.HTTP_400_BAD_REQUEST)
+
+        negative = self.client.post(reverse("registration-rule-list"), {
+            "institution": str(self.institution.pk),
+            "name": "Negative credits",
+            "maximum_credits": "-1",
+        }, format="json")
+        self.assertEqual(negative.status_code, status.HTTP_400_BAD_REQUEST)
+
+        other_track = CalendarTrack.objects.create(institution=self.other_institution, name="Other", code="MAIN")
+        other_year = AcademicYear.objects.create(calendar_track=other_track, name="2026/27", starts_on=date(2026, 9, 1), ends_on=date(2027, 8, 31))
+        other_semester = Semester.objects.create(academic_year=other_year, name="Semester 1", number=1, starts_on=date(2026, 9, 1), ends_on=date(2027, 1, 15))
+        cross = self.client.post(reverse("registration-rule-list"), {
+            "institution": str(self.institution.pk),
+            "semester": str(other_semester.pk),
+            "name": "Cross-institution",
+        }, format="json")
+        self.assertEqual(cross.status_code, status.HTTP_400_BAD_REQUEST)
+
+
+class CourseRegistrationWorkflowTests(APITestCase):
+    def setUp(self):
+        today = timezone.localdate()
+        self.semester_start = today - timedelta(days=30)
+        self.semester_end = today + timedelta(days=120)
+        self.institution = Institution.objects.create(name="Registration Workflow University", code="REG-WF")
+        self.faculty = Faculty.objects.create(institution=self.institution, name="Applied Science", code="AS")
+        self.department = Department.objects.create(faculty=self.faculty, name="Computing", code="COMP")
+        self.other_department = Department.objects.create(faculty=self.faculty, name="Engineering", code="ENG")
+        self.programme = Programme.objects.create(department=self.department, name="HND Computing", code="HND-COMP", award_type="hnd")
+        self.track = CalendarTrack.objects.create(institution=self.institution, name="Main", code="MAIN")
+        self.year = AcademicYear.objects.create(
+            calendar_track=self.track, name="Registration Test Year",
+            starts_on=today - timedelta(days=180), ends_on=today + timedelta(days=180),
+        )
+        self.year.transition_to(AcademicYear.Status.PUBLISHED)
+        self.semester = Semester.objects.create(
+            academic_year=self.year, name="Semester 1", number=1,
+            starts_on=self.semester_start, ends_on=self.semester_end,
+        )
+
+        self.registrar = self.make_user("workflow-registrar@example.test")
+        self.assign(self.registrar, RoleAssignment.Role.REGISTRAR, RoleAssignment.Scope.INSTITUTION, institution=self.institution)
+        self.dean = self.make_user("workflow-dean@example.test")
+        self.assign(self.dean, RoleAssignment.Role.DEAN, RoleAssignment.Scope.FACULTY, faculty=self.faculty)
+        self.hod = self.make_user("workflow-hod@example.test")
+        self.assign(self.hod, RoleAssignment.Role.HOD, RoleAssignment.Scope.DEPARTMENT, department=self.department)
+        self.other_hod = self.make_user("workflow-other-hod@example.test")
+        self.assign(self.other_hod, RoleAssignment.Role.HOD, RoleAssignment.Scope.DEPARTMENT, department=self.other_department)
+        self.lecturer = self.make_user("workflow-lecturer@example.test")
+        self.assign(self.lecturer, RoleAssignment.Role.LECTURER, RoleAssignment.Scope.DEPARTMENT, department=self.department)
+        self.unassigned = self.make_user("workflow-unassigned@example.test")
+
+        self.curriculum = ProgrammeCurriculumVersion.objects.create(
+            programme=self.programme, version="WF-1", name="Workflow curriculum",
+            effective_from=self.semester_start,
+        )
+        self.course = Course.objects.create(institution=self.institution, code="WF-COMP-101", title="Workflow Computing")
+        self.second_course = Course.objects.create(institution=self.institution, code="WF-COMP-102", title="Workflow Networks")
+        ProgrammeCurriculumCourse.objects.create(
+            curriculum_version=self.curriculum, course=self.course,
+            recommended_level=1, recommended_period=1, credits="3.00",
+        )
+        ProgrammeCurriculumCourse.objects.create(
+            curriculum_version=self.curriculum, course=self.second_course,
+            recommended_level=1, recommended_period=1, credits="3.00",
+        )
+        self.curriculum.transition_to(ProgrammeCurriculumVersion.Status.PUBLISHED)
+        self.cohort = ProgrammeCohort.objects.create(
+            programme=self.programme, curriculum_version=self.curriculum,
+            entry_semester=self.semester, label="Workflow intake",
+        )
+        self.cohort.transition_to(ProgrammeCohort.Status.OPEN)
+        self.student = self.make_student("workflow-student@example.test")
+        self.enrolment = self.student.programme_enrolments.get(cohort=self.cohort)
+        self.offering = self.make_open_offering(self.course, "WF-COMP-101-A")
+        self.second_offering = self.make_open_offering(self.second_course, "WF-COMP-102-A")
+        self.duplicate_course_offering = self.make_open_offering(self.course, "WF-COMP-101-B")
+        LecturerAssignment.objects.create(offering=self.offering, lecturer=self.lecturer, is_primary=True)
+        self.rule = RegistrationRule.objects.create(
+            institution=self.institution, programme=self.programme, semester=self.semester,
+            name="Workflow HOD approval", maximum_credits="18.00",
+            require_prerequisites=False, require_prior_passes=False,
+            require_financial_clearance=False, approval_mode=RegistrationRule.ApprovalMode.HOD,
+        )
+
+        self.foreign_institution = Institution.objects.create(name="Foreign University", code="REG-FOR")
+        foreign_track = CalendarTrack.objects.create(institution=self.foreign_institution, name="Main", code="MAIN")
+        self.foreign_year = AcademicYear.objects.create(
+            calendar_track=foreign_track, name="Foreign Test Year",
+            starts_on=today - timedelta(days=180), ends_on=today + timedelta(days=180),
+        )
+        self.foreign_year.transition_to(AcademicYear.Status.PUBLISHED)
+        foreign_semester = Semester.objects.create(
+            academic_year=self.foreign_year, name="Semester 1", number=1,
+            starts_on=self.semester_start, ends_on=self.semester_end,
+        )
+        foreign_course = Course.objects.create(institution=self.foreign_institution, code="OTHER-101", title="Foreign Course")
+        self.foreign_offering = CourseOffering.objects.create(
+            course=foreign_course, semester=foreign_semester, offering_code="OTHER-101-A",
+        )
+        self.foreign_offering.transition_to(CourseOffering.Status.OPEN)
+
+    @staticmethod
+    def make_user(email):
+        return User.objects.create_user(email=email, password="NotARealPassword-123")
+
+    @staticmethod
+    def assign(user, role, scope, **kwargs):
+        return RoleAssignment.objects.create(user=user, role=role, scope=scope, **kwargs)
+
+    def make_student(self, email):
+        user = self.make_user(email)
+        self.assign(user, RoleAssignment.Role.STUDENT, RoleAssignment.Scope.INSTITUTION, institution=self.institution)
+        identifier_rule, _ = StudentIdentifierRule.objects.get_or_create(
+            institution=self.institution, version="WF-1",
+            defaults={
+                "components": ["sequence"], "effective_from": self.semester_start,
+                "created_by": self.registrar,
+            },
+        )
+        StudentProfile.objects.create(
+            institution=self.institution, user=user,
+            student_identifier=f"WF-{User.objects.count():06d}",
+            identifier_rule=identifier_rule, identifier_rule_version=identifier_rule.version,
+            created_by=self.registrar,
+        )
+        StudentProgrammeEnrolment.objects.create(
+            student=user, cohort=self.cohort, start_semester=self.semester,
+            effective_from=self.semester_start, created_by=self.registrar,
+        )
+        return user
+
+    def make_open_offering(self, course, code):
+        offering = CourseOffering.objects.create(
+            course=course, semester=self.semester, programme=self.programme,
+            offering_code=code,
+        )
+        offering.transition_to(CourseOffering.Status.OPEN)
+        return offering
+
+    def authenticate_as(self, user):
+        self.client.force_authenticate(user=user)
+
+    def preview(self, student, offering_ids):
+        self.authenticate_as(student)
+        return self.client.post(
+            reverse("student-registration-eligibility"),
+            {"offering_ids": [str(value) for value in offering_ids]}, format="json",
+        )
+
+    def submit(self, student, offering_ids):
+        self.authenticate_as(student)
+        return self.client.post(
+            reverse("student-course-registrations"),
+            {"offering_ids": [str(value) for value in offering_ids]}, format="json",
+        )
+
+    def test_student_preview_is_scoped_non_persistent_and_fails_closed(self):
+        self.client.force_authenticate(user=None)
+        response = self.client.post(reverse("student-registration-eligibility"), {"offering_ids": [str(self.offering.pk)]}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+        self.authenticate_as(self.unassigned)
+        response = self.client.post(reverse("student-registration-eligibility"), {"offering_ids": [str(self.offering.pk)]}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+        response = self.preview(self.student, [self.foreign_offering.pk])
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        response = self.preview(self.student, [self.offering.pk, self.duplicate_course_offering.pk])
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        response = self.preview(self.student, [self.offering.pk, self.offering.pk])
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+        response = self.preview(self.student, [self.offering.pk])
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertTrue(response.data["can_submit"])
+        self.assertEqual(response.data["status"], "needs_review")
+        self.assertEqual(CourseRegistration.objects.count(), 0, "An eligibility preview must not create a registration.")
+
+        profile = StudentProfile.objects.get(user=self.student, institution=self.institution)
+        profile.status = StudentProfile.Status.INACTIVE
+        profile.save(update_fields=["status"])
+        response = self.preview(self.student, [self.offering.pk])
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["status"], "blocked")
+        self.assertFalse(response.data["can_submit"])
+        profile.status = StudentProfile.Status.ACTIVE
+        profile.save(update_fields=["status"])
+
+        self.rule.require_prerequisites = True
+        self.rule.save(update_fields=["require_prerequisites"])
+        response = self.preview(self.student, [self.offering.pk])
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertFalse(response.data["can_submit"], "Required evidence that is not available must fail closed.")
+        prerequisite_check = next(check for check in response.data["results"][0]["checks"] if check["code"] == "prerequisites")
+        self.assertEqual(prerequisite_check["status"], "pending")
+        self.assertEqual(CourseRegistration.objects.count(), 0)
+
+    def test_hod_approval_updates_only_scoped_class_lists_and_student_timetable(self):
+        response = self.submit(self.student, [self.offering.pk])
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        registration_id = response.data["id"]
+        self.assertEqual(response.data["status"], CourseRegistration.Status.PENDING)
+        self.assertEqual(len(response.data["items"]), 1)
+        self.assertEqual(response.data["history"][0]["event_type"], CourseRegistrationHistory.EventType.SUBMITTED)
+        self.assertEqual(response.data["policy_snapshot"]["approval_mode"], RegistrationRule.ApprovalMode.HOD)
+        self.assertTrue(AuditEvent.objects.filter(action="course_registration.submitted", entity_id=registration_id).exists())
+
+        self.authenticate_as(self.student)
+        self.assertEqual(len(self.client.get(reverse("student-course-registrations")).data), 1)
+        self.assertEqual(self.client.get(reverse("course-class-lists")).data, [])
+
+        self.authenticate_as(self.registrar)
+        schedule = self.client.post(reverse("timetable-session-list"), {
+            "offering": str(self.offering.pk), "activity_type": "lecture", "day_of_week": 0,
+            "starts_at": "09:00", "ends_at": "10:00", "venue": "Workflow Room",
+        }, format="json")
+        self.assertEqual(schedule.status_code, status.HTTP_201_CREATED, schedule.data)
+
+        self.authenticate_as(self.student)
+        self.assertEqual(self.client.get(reverse("timetable-session-list")).data["results"], [])
+        self.authenticate_as(self.other_hod)
+        self.assertEqual(self.client.get(reverse("registration-approval-queue")).data, [])
+        wrong_decision = self.client.post(reverse("course-registration-decision", args=[registration_id, "approve"]), {}, format="json")
+        self.assertEqual(wrong_decision.status_code, status.HTTP_404_NOT_FOUND)
+
+        self.authenticate_as(self.hod)
+        queue = self.client.get(reverse("registration-approval-queue"))
+        self.assertEqual(queue.status_code, status.HTTP_200_OK)
+        self.assertEqual([item["id"] for item in queue.data], [registration_id])
+        missing_message = self.client.post(reverse("course-registration-decision", args=[registration_id, "reject"]), {}, format="json")
+        self.assertEqual(missing_message.status_code, status.HTTP_400_BAD_REQUEST)
+        approved = self.client.post(reverse("course-registration-decision", args=[registration_id, "approve"]), {}, format="json")
+        self.assertEqual(approved.status_code, status.HTTP_200_OK, approved.data)
+        self.assertEqual(approved.data["status"], CourseRegistration.Status.APPROVED)
+        self.assertTrue(AuditEvent.objects.filter(action="course_registration.approved", entity_id=registration_id).exists())
+
+        self.authenticate_as(self.student)
+        sessions = self.client.get(reverse("timetable-session-list"))
+        self.assertEqual(sessions.status_code, status.HTTP_200_OK)
+        self.assertEqual([item["id"] for item in sessions.data["results"]], [schedule.data["id"]])
+        duplicate = self.client.post(reverse("student-course-registrations"), {"offering_ids": [str(self.offering.pk)]}, format="json")
+        self.assertEqual(duplicate.status_code, status.HTTP_400_BAD_REQUEST)
+
+        self.authenticate_as(self.lecturer)
+        class_lists = self.client.get(reverse("course-class-lists"))
+        self.assertEqual(class_lists.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(class_lists.data), 1)
+        self.assertEqual(class_lists.data[0]["enrollment_count"], 1)
+        self.assertEqual(class_lists.data[0]["students"][0]["student_email"], self.student.email)
+        self.assertEqual([item["id"] for item in self.client.get(reverse("timetable-session-list")).data["results"]], [schedule.data["id"]])
+
+    def test_change_request_requires_message_and_resubmission_keeps_each_snapshot(self):
+        submitted = self.submit(self.student, [self.offering.pk])
+        registration_id = submitted.data["id"]
+        self.authenticate_as(self.hod)
+        path = reverse("course-registration-decision", args=[registration_id, "reject"])
+        response = self.client.post(path, {"message": "  "}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        returned = self.client.post(path, {"message": "Please select the correct course."}, format="json")
+        self.assertEqual(returned.status_code, status.HTTP_200_OK)
+        self.assertEqual(returned.data["status"], CourseRegistration.Status.REJECTED)
+
+        self.rule.approval_mode = RegistrationRule.ApprovalMode.AUTOMATIC
+        self.rule.save(update_fields=["approval_mode"])
+        resubmitted = self.submit(self.student, [self.second_offering.pk])
+        self.assertEqual(resubmitted.status_code, status.HTTP_201_CREATED, resubmitted.data)
+        self.assertEqual(resubmitted.data["id"], registration_id)
+        self.assertEqual(resubmitted.data["status"], CourseRegistration.Status.APPROVED)
+        self.assertEqual([item["course_code"] for item in resubmitted.data["items"]], [self.second_course.code])
+        events = resubmitted.data["history"]
+        self.assertEqual([event["event_type"] for event in events], [
+            CourseRegistrationHistory.EventType.SUBMITTED,
+            CourseRegistrationHistory.EventType.REJECTED,
+            CourseRegistrationHistory.EventType.RESUBMITTED,
+            CourseRegistrationHistory.EventType.AUTO_APPROVED,
+        ])
+        first_snapshot = events[0]["details"]
+        second_snapshot = events[2]["details"]
+        self.assertEqual(first_snapshot["offerings"][0]["course_code"], self.course.code)
+        self.assertEqual(first_snapshot["policy_snapshot"]["approval_mode"], RegistrationRule.ApprovalMode.HOD)
+        self.assertEqual(second_snapshot["offerings"][0]["course_code"], self.second_course.code)
+        self.assertEqual(second_snapshot["policy_snapshot"]["approval_mode"], RegistrationRule.ApprovalMode.AUTOMATIC)
+
+    def test_dean_and_registrar_approval_modes_enforce_matching_authority(self):
+        cases = [
+            (RegistrationRule.ApprovalMode.DEAN, self.hod, self.dean),
+            (RegistrationRule.ApprovalMode.REGISTRAR, self.dean, self.registrar),
+        ]
+        for index, (mode, wrong_approver, correct_approver) in enumerate(cases):
+            with self.subTest(mode=mode):
+                student = self.make_student(f"workflow-{mode}-{index}@example.test")
+                self.rule.approval_mode = mode
+                self.rule.save(update_fields=["approval_mode"])
+                response = self.submit(student, [self.offering.pk])
+                self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+                registration_id = response.data["id"]
+                decision_url = reverse("course-registration-decision", args=[registration_id, "approve"])
+                self.authenticate_as(wrong_approver)
+                forbidden = self.client.post(decision_url, {}, format="json")
+                self.assertEqual(forbidden.status_code, status.HTTP_404_NOT_FOUND)
+                self.authenticate_as(correct_approver)
+                approved = self.client.post(decision_url, {}, format="json")
+                self.assertEqual(approved.status_code, status.HTTP_200_OK, approved.data)
+                self.assertEqual(approved.data["status"], CourseRegistration.Status.APPROVED)
+
+    def test_registration_history_is_private_to_each_student(self):
+        second_student = self.make_student("workflow-second-student@example.test")
+        first = self.submit(self.student, [self.offering.pk])
+        second = self.submit(second_student, [self.second_offering.pk])
+        self.assertEqual(first.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(second.status_code, status.HTTP_201_CREATED)
+
+        self.authenticate_as(self.student)
+        first_rows = self.client.get(reverse("student-course-registrations"))
+        self.assertEqual([row["id"] for row in first_rows.data], [first.data["id"]])
+        self.assertEqual(first_rows.data[0]["student_email"], self.student.email)
+        self.authenticate_as(second_student)
+        second_rows = self.client.get(reverse("student-course-registrations"))
+        self.assertEqual([row["id"] for row in second_rows.data], [second.data["id"]])
+        self.assertEqual(second_rows.data[0]["student_email"], second_student.email)
+
+        self.authenticate_as(self.lecturer)
+        denied = self.client.get(reverse("student-course-registrations"))
+        self.assertEqual(denied.status_code, status.HTTP_403_FORBIDDEN)

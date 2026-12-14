@@ -165,8 +165,57 @@ def scope_queryset(queryset, user, resource):
         return queryset.filter(academic_year__calendar_track__institution_id__in=institutions)
     if resource == "course_offering":
         return queryset.filter(course__institution_id__in=institutions)
+    if resource == "learning_space":
+        manager_ids = manageable_institution_ids(user)
+        if manager_ids is None:
+            return queryset
+        if manager_ids:
+            scoped_units = Q(offering__course__institution_id__in=manager_ids)
+        else:
+            scoped_units = Q(pk__in=[])
+        if scope["faculty_scopes"]:
+            scoped_units |= Q(offering__programme__department__faculty_id__in=scope["faculty_scopes"])
+            scoped_units |= Q(offering__student_registrations__registration__status="approved",
+                offering__student_registrations__registration__enrolment__cohort__programme__department__faculty_id__in=scope["faculty_scopes"])
+        if departments:
+            scoped_units |= Q(offering__programme__department_id__in=departments)
+            scoped_units |= Q(offering__student_registrations__registration__status="approved",
+                offering__student_registrations__registration__enrolment__cohort__programme__department_id__in=departments)
+        assignments = active_role_assignments(user)
+        if assignments.filter(role=RoleAssignment.Role.STUDENT).exists():
+            scoped_units |= Q(offering__student_registrations__registration__student=user,
+                offering__student_registrations__registration__status="approved")
+        if assignments.filter(role=RoleAssignment.Role.LECTURER).exists():
+            today = timezone.localdate()
+            scoped_units |= Q(offering__lecturer_assignments__lecturer=user) & (
+                Q(offering__lecturer_assignments__starts_at__isnull=True)
+                | Q(offering__lecturer_assignments__starts_at__lte=today)
+            ) & (
+                Q(offering__lecturer_assignments__ends_at__isnull=True)
+                | Q(offering__lecturer_assignments__ends_at__gte=today)
+            )
+        return queryset.filter(scoped_units).distinct()
     if resource == "class_group":
         return queryset.filter(offering__course__institution_id__in=institutions)
+    if resource == "lecturer_assignment":
+        manager_ids = manageable_institution_ids(user)
+        if manager_ids is None:
+            return queryset
+        if manager_ids:
+            institution_scope = Q(offering__course__institution_id__in=manager_ids)
+        else:
+            institution_scope = Q(pk__in=[])
+        department_scope = Q()
+        if departments:
+            department_scope = Q(offering__programme__department_id__in=departments)
+        if department_scope:
+            institution_scope |= department_scope
+        lecturer_scope = Q(lecturer_id=user.pk)
+        if institution_scope.children:
+            return queryset.filter(institution_scope | lecturer_scope).distinct()
+        return queryset.filter(lecturer_scope).distinct()
+    if resource == "registration_rule":
+        return queryset.filter(institution_id__in=institutions)
     return queryset.none()
 
 

@@ -10,7 +10,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.db import transaction
 
 from apps.identity.models import RoleAssignment
-from apps.institutions.models import Institution, Programme, ProgrammeCohort
+from apps.institutions.models import AcademicYear, CourseOffering, Institution, LecturerAssignment, Programme, ProgrammeCohort, ProgrammeCurriculumCourse, RegistrationRule, Semester, StudentProgrammeEnrolment
 from apps.admissions.models import (
     AdmissionApplication,
     ApplicantProfile,
@@ -18,6 +18,7 @@ from apps.admissions.models import (
     ApplicationDocument,
     ApplicationDocumentRequirement,
     StudentIdentifierRule,
+    StudentProfile,
 )
 
 
@@ -30,6 +31,8 @@ class Command(BaseCommand):
         ("registrar.ui-demo@example.test", "Esi", "Registrar", "registrar"),
         ("dean.ui-demo@example.test", "Kofi", "Dean", "dean"),
         ("hod.ui-demo@example.test", "Abena", "HOD", "hod"),
+        ("lecturer.ui-demo@example.test", "Kwame", "Lecturer", "lecturer"),
+        ("student.ui-demo@example.test", "Akosua", "Student", "student"),
     )
     SAMPLE_PDF = b"%PDF-1.7\nIllustrative UI test document only. Not a real academic record.\n%%EOF"
 
@@ -76,6 +79,16 @@ class Command(BaseCommand):
                         RoleAssignment.objects.get_or_create(
                             user=user, role=RoleAssignment.Role.HOD, scope=RoleAssignment.Scope.DEPARTMENT,
                             department=department,
+                        )
+                    elif role_kind == "lecturer":
+                        RoleAssignment.objects.get_or_create(
+                            user=user, role=RoleAssignment.Role.LECTURER, scope=RoleAssignment.Scope.DEPARTMENT,
+                            department=department,
+                        )
+                    elif role_kind == "student":
+                        RoleAssignment.objects.get_or_create(
+                            user=user, role=RoleAssignment.Role.STUDENT, scope=RoleAssignment.Scope.INSTITUTION,
+                            institution=institution,
                         )
 
             applicant = users["applicant"]
@@ -143,7 +156,7 @@ class Command(BaseCommand):
                     visible_to_applicant=True,
                 )
 
-            StudentIdentifierRule.objects.get_or_create(
+            identifier_rule, _ = StudentIdentifierRule.objects.get_or_create(
                 institution=institution,
                 version="UI-DEMO-2026.1",
                 defaults={
@@ -158,18 +171,147 @@ class Command(BaseCommand):
                 },
             )
 
+            student = users["student"]
+            StudentProfile.objects.get_or_create(
+                institution=institution,
+                user=student,
+                defaults={
+                    "student_identifier": "UI-DEMO-2026-0001",
+                    "identifier_rule": identifier_rule,
+                    "identifier_rule_version": identifier_rule.version,
+                    "created_by": users["registrar"],
+                },
+            )
+            start_semester = cohort.entry_semester
+            StudentProgrammeEnrolment.objects.get_or_create(
+                student=student,
+                cohort=cohort,
+                defaults={
+                    "start_semester": start_semester,
+                    "effective_from": start_semester.starts_on,
+                    "created_by": users["registrar"],
+                },
+            )
+
+            # This is disposable local test data. Remove date bounds so the
+            # eligibility preview is usable regardless of today's date.
+            start_semester.registration_opens_on = None
+            start_semester.registration_closes_on = None
+            start_semester.full_clean()
+            start_semester.save(update_fields=["registration_opens_on", "registration_closes_on"])
+            academic_year = start_semester.academic_year
+            if academic_year.status == AcademicYear.Status.DRAFT:
+                academic_year.transition_to(AcademicYear.Status.PUBLISHED)
+            requirement = ProgrammeCurriculumCourse.objects.get(
+                curriculum_version=cohort.curriculum_version,
+                course__institution=institution,
+                course__code="DEMO-COMP-101",
+            )
+            offering, _ = CourseOffering.objects.get_or_create(
+                course=requirement.course,
+                semester=start_semester,
+                offering_code="UI-DEMO-COMP-101-A",
+                defaults={
+                    "programme": programme,
+                    "curriculum_requirement": requirement,
+                },
+            )
+            if offering.status == CourseOffering.Status.PLANNED:
+                offering.transition_to(CourseOffering.Status.OPEN)
+            LecturerAssignment.objects.get_or_create(
+                offering=offering,
+                lecturer=users["lecturer"],
+                defaults={"is_primary": True},
+            )
+            registration_rule, _ = RegistrationRule.objects.get_or_create(
+                institution=institution,
+                programme=programme,
+                semester=start_semester,
+                name="UI demo eligibility rule",
+                defaults={
+                    "maximum_credits": "18.00",
+                    "require_prerequisites": False,
+                    "require_prior_passes": False,
+                    "require_financial_clearance": False,
+                    "approval_mode": RegistrationRule.ApprovalMode.HOD,
+                    "is_active": True,
+                },
+            )
+            if not student.course_registrations.filter(semester=start_semester).exists():
+                registration_rule.maximum_credits = "18.00"
+                registration_rule.require_prerequisites = False
+                registration_rule.require_prior_passes = False
+                registration_rule.require_financial_clearance = False
+                registration_rule.approval_mode = RegistrationRule.ApprovalMode.HOD
+                registration_rule.is_active = True
+                registration_rule.save(update_fields=[
+                    "maximum_credits", "require_prerequisites", "require_prior_passes",
+                    "require_financial_clearance", "approval_mode", "is_active",
+                ])
+
+            # Keep a separate, unused period available for a fresh registration
+            # walkthrough without disturbing the student's Semester 1 history.
+            semester_two = Semester.objects.get(academic_year=academic_year, number=2)
+            semester_two.registration_opens_on = None
+            semester_two.registration_closes_on = None
+            semester_two.full_clean()
+            semester_two.save(update_fields=["registration_opens_on", "registration_closes_on"])
+            semester_two_offering, _ = CourseOffering.objects.get_or_create(
+                course=requirement.course,
+                semester=semester_two,
+                offering_code="UI-DEMO-COMP-101-S2",
+                defaults={
+                    "programme": programme,
+                    "curriculum_requirement": requirement,
+                },
+            )
+            if semester_two_offering.status == CourseOffering.Status.PLANNED:
+                semester_two_offering.transition_to(CourseOffering.Status.OPEN)
+            LecturerAssignment.objects.get_or_create(
+                offering=semester_two_offering,
+                lecturer=users["lecturer"],
+                defaults={"is_primary": True},
+            )
+            semester_two_rule, _ = RegistrationRule.objects.get_or_create(
+                institution=institution,
+                programme=programme,
+                semester=semester_two,
+                name="UI demo Semester 2 registration rule",
+                defaults={
+                    "maximum_credits": "18.00",
+                    "require_prerequisites": False,
+                    "require_prior_passes": False,
+                    "require_financial_clearance": False,
+                    "approval_mode": RegistrationRule.ApprovalMode.HOD,
+                    "is_active": True,
+                },
+            )
+            if not student.course_registrations.filter(semester=semester_two).exists():
+                semester_two_rule.maximum_credits = "18.00"
+                semester_two_rule.require_prerequisites = False
+                semester_two_rule.require_prior_passes = False
+                semester_two_rule.require_financial_clearance = False
+                semester_two_rule.approval_mode = RegistrationRule.ApprovalMode.HOD
+                semester_two_rule.is_active = True
+                semester_two_rule.save(update_fields=[
+                    "maximum_credits", "require_prerequisites", "require_prior_passes",
+                    "require_financial_clearance", "approval_mode", "is_active",
+                ])
+
         self.stdout.write(self.style.SUCCESS("Local illustrative UI test personas are ready."))
         self.stdout.write("Applicant: applicant.ui-demo@example.test")
         self.stdout.write("Admissions officer: admissions.ui-demo@example.test")
         self.stdout.write("Registrar: registrar.ui-demo@example.test")
         self.stdout.write("Dean (faculty-scoped): dean.ui-demo@example.test")
         self.stdout.write("HOD (department-scoped): hod.ui-demo@example.test")
-        self.stdout.write("Use the password entered at the prompt for all five accounts.")
-        self.stdout.write("Demo data includes one draft application, one submitted application with a private sample PDF, and a clearly illustrative identifier rule.")
+        self.stdout.write("Lecturer (department-scoped): lecturer.ui-demo@example.test")
+        self.stdout.write("Student (institution-scoped): student.ui-demo@example.test")
+        self.stdout.write("Use the password entered at the prompt for all seven accounts.")
+        self.stdout.write("Demo data includes a student profile, cohort enrolment, one open course offering and a clearly illustrative eligibility rule, as well as an application workflow and demo identifier rule.")
         self.stdout.write("Rerunning this command reuses these accounts and records; it does not rewind workflow history.")
 
     def read_password(self):
-        password = getpass.getpass("Choose a local-only password for all five UI test accounts: ")
+        password = getpass.getpass("Choose a local-only password for all seven UI test accounts: ")
         if not password:
             raise CommandError("A non-empty local-only test password is required.")
         confirmation = getpass.getpass("Confirm the local-only password: ")

@@ -13,8 +13,8 @@ Task ID format: `TTU-<phase>-<sequence>` (for example, `TTU-0-01`). Paired front
 | 0 | Repository assessment | 13/13 | 1/1 | Complete |
 | 1 | Identity and institutional structure | 22/24 (2 Git tasks deferred) | 10/10 | Complete except the two deferred Git tasks |
 | 2 | Admissions and student administration | 9/9 | 9/9 | Complete |
-| 3 | Academic operations and registration | 2/9 | 1/9 | In progress; TTU-FE-3-02 visual check remains |
-| 4 | LMS and learning operations | 0/10 | 0/10 | Queued |
+| 3 | Academic operations and registration | 9/9 | 9/9 | Complete |
+| 4 | LMS and learning operations | 1/10 | 1/10 | In progress; TTU-4-02 membership access is ready for manual visual review |
 | 5 | Attendance, examinations and official results | 0/10 | 0/10 | Queued |
 | 6 | Finance and reporting | 0/8 | 0/8 | Queued |
 | 7 | Technical university extensions and integrations | 0/6 | 0/6 | Queued |
@@ -22,7 +22,7 @@ Task ID format: `TTU-<phase>-<sequence>` (for example, `TTU-0-01`). Paired front
 | — | Product direction and governance | 2/6 | — | In progress |
 | — | Quality, documentation and shared UI foundations | 3/11 | — | In progress |
 
-**Current position:** Phase 0 is complete. Phase 1 is complete except the two Git tasks deferred at the user's request. Phase 2 is complete. Phase 3 catalogue/curriculum UI is implemented and was visually confirmed under TTU-FE-1-08. TTU-3-02 backend/API and its registrar UI are implemented; the current item is **TTU-FE-3-02**, the visual check of academic-period course offerings and class groups.
+**Current position:** Phase 0 is complete. Phase 1 is complete except the two Git tasks deferred at the user's request. Phase 2 is complete. Phase 3 is complete, including the product owner's integrated registration walkthrough under TTU-FE-3-09. TTU-4-01 and TTU-FE-4-01 are complete and visually confirmed. TTU-4-02 and TTU-FE-4-02 are implemented and ready for visual review.
 
 **Execution rule:** Follow the integrated task groups from Phase 0 downward. Each frontend item sits directly under its backend dependency and is complete when it is API-wired and passes a concise visual check in its intended role. Keep deferred Git items skipped as requested. Record evidence in the completion notes below the task list for that phase.
 
@@ -168,40 +168,54 @@ Task ID format: `TTU-<phase>-<sequence>` (for example, `TTU-0-01`). Paired front
 
 ## Phase 3 — Academic operations and registration
 
-**Status:** In progress — backend 1/9 and paired frontend 1/9 complete. TTU-3-01's screens were delivered and visually checked under TTU-FE-1-08; the next new integrated task is TTU-3-02 + TTU-FE-3-02.
+**Status:** In progress — backend 6/9 complete and paired frontend 5/9 complete. TTU-FE-3-06 awaits manual visual review.
 
 - [x] TTU-3-01 Implement course catalogue and versioned programme curriculum management. (Catalogue and curriculum requirements are implemented; period-specific course offerings remain a separate open task.)
 - [x] TTU-FE-3-01 (paired with TTU-3-01) Build course catalogue, curriculum-version and curriculum-requirement browse/edit screens; distinguish requirements from term offerings.
 - [x] TTU-3-02 Implement academic-period course offerings and class groups as needed.
-  - [ ] TTU-FE-3-02 (In progress; paired with TTU-3-02) Build academic-period course-offering and class-group creation/detail/availability screens.
-- [ ] TTU-3-03 Implement lecturer assignment and scoped course access.
-  - [ ] TTU-FE-3-03 (paired with TTU-3-03) Build lecturer assignment and assigned-course views with course-scoped access feedback.
-- [ ] TTU-3-04 Define configurable registration and approval rules; mark unconfirmed policy as assumed.
-  - [ ] TTU-FE-3-04 (paired with TTU-3-04) Present configurable registration windows, approval paths and policy assumptions in staff configuration screens.
-- [ ] TTU-3-05 Implement eligibility checks (student status, programme, availability, prerequisites, prior passes, credit limits and configured clearance).
-  - [ ] TTU-FE-3-05 (paired with TTU-3-05) Show actionable student eligibility results, prerequisites, credit limits, availability and configured clearance requirements.
-- [ ] TTU-3-06 Implement student course selection, submission, approval and history.
-  - [ ] TTU-FE-3-06 (paired with TTU-3-06) Build student course search/selection, submission, approval status and registration history screens.
-- [ ] TTU-3-07 Ensure approved registration updates class lists and reporting.
-  - [ ] TTU-FE-3-07 (paired with TTU-3-07) Show approved registration in student schedules and staff class lists with clear update behavior.
-- [ ] TTU-3-08 Implement timetable foundation and schedule visibility.
-  - [ ] TTU-FE-3-08 (paired with TTU-3-08) Build timetable views for students, lecturers and administrators.
-- [ ] TTU-3-09 Verify registration workflow and boundary/permission behavior.
-  - [ ] TTU-FE-3-09 (paired with TTU-3-09) Browser-walk course setup through approved registration, including role and eligibility boundaries.
+  - [x] TTU-FE-3-02 (paired with TTU-3-02) Build academic-period course-offering and class-group creation/detail/availability screens.
+- [x] TTU-3-03 Implement lecturer assignment and scoped course access.
+  - [x] TTU-FE-3-03 (paired with TTU-3-03) Build lecturer assignment and assigned-course views with course-scoped access feedback.
+- [x] TTU-3-04 Define configurable registration and approval rules; mark unconfirmed policy as assumed. (Institution/programme/semester scope, date bounds, credit limit, eligibility flags and approval mode are stored, institution-scoped and audited.)
+  - [x] TTU-FE-3-04 (paired with TTU-3-04) Present configurable registration windows, approval paths and policy assumptions in staff configuration screens. (Product owner completed the manual visual check.)
+- [x] TTU-3-05 Implement eligibility checks (student status, programme, availability, prerequisites, prior passes, credit limits and configured clearance). (Self-only preview evaluates supported data; absent prerequisite/results/finance evidence is explicitly pending when policy requires it.)
+  - [x] TTU-FE-3-05 (paired with TTU-3-05) Show actionable student eligibility results, prerequisites, credit limits, availability and configured clearance requirements. (Product owner completed the manual visual check.)
+- [x] TTU-3-06 Implement student course selection, submission, approval and history. (Eligibility is rechecked on submit; configured automatic approval or scoped HOD/Dean/Registrar review is applied. Rejected requests can be corrected and resubmitted with immutable event history.)
+- [x] TTU-FE-3-06 (Product owner visually confirmed.) Build student course search/selection, submission, approval status and registration history screens, plus the scoped approval queue.
+- [x] TTU-3-07 Ensure approved registration updates class lists and reporting. (Class lists are derived live from approved registrations with scoped queries and per-offering counts.)
+- [x] TTU-FE-3-07 (Product owner visually confirmed.) Show approved registration in student course schedules and staff class lists with clear update behavior and CSV reporting. Timetable meeting details are provided by TTU-3-08.
+- [x] TTU-3-08 Implement timetable foundation and schedule visibility. (Weekly recurring offering sessions store activity, day, local time, venue and optional class group. Same-offering/group and venue conflicts are blocked; role-scoped schedules and audited cancellation/restoration are available.)
+  - [x] TTU-FE-3-08 (Product owner visually confirmed.) Build timetable views for students, lecturers and administrators, with session setup for authorized schedulers.
+- [x] TTU-3-09 Verify registration workflow and boundary/permission behavior. (Five end-to-end API tests cover workflow, eligibility, institution boundaries, HOD/Dean/Registrar authorities, privacy, resubmission history, and approval-driven class-list/timetable visibility; all 36 institutional tests pass.)
+  - [x] TTU-FE-3-09 Browser-walk course setup through approved registration, including role and eligibility boundaries. (Product owner confirmed the integrated visual walkthrough.)
 
 ### Completion notes
 
 - **TTU-3-01 + TTU-FE-3-01 complete — 2026-12-13:** Course catalogue, curriculum versions and requirements were implemented and visually confirmed under TTU-1-19 + TTU-FE-1-08. The Phase 3 companion is recorded complete without repeating that work.
-- **TTU-3-02 complete; TTU-FE-3-02 awaiting visual check — 2026-12-13:** Added semester-specific course offerings and class groups, institution scoping, matching published curriculum links, planned/open/closed availability, optional group capacity, pause/restore controls and audit events. Four focused offering tests and all 27 institutional API tests pass in Docker; Django checks and migration consistency pass, the migration is applied locally, and the frontend production build passes. Remaining UI check: sign in with the local registrar demo and visually create a planned offering with a class group, open it, pause/restore the group, and close the offering.
+- **TTU-3-02 + TTU-FE-3-02 complete — 2026-12-14:** Added semester-specific course offerings and class groups, institution scoping, matching published curriculum links, planned/open/closed availability, optional group capacity, pause/restore controls and audit events. Four focused offering tests and all institutional API tests pass in Docker; Django checks and migration consistency pass, the migration is applied locally, and the frontend production build passes. In the local registrar browser walkthrough, `VISUAL-2026S1-A` was created as planned, class group `A / Visual Check A` was added with capacity 30, the offering was opened, the group was paused and restored, and the offering was closed. The final UI state showed the offering as closed with the group available.
+- **TTU-3-03 + TTU-FE-3-03 complete — 2026-12-14:** Added effective-dated lecturer assignments to course offerings, institution-scoped assignment APIs, lecturer-only course visibility, optional primary-lead designation, assignment end actions and audit events. Two focused assignment tests pass in Docker; migration 0008 applies successfully and the frontend production build passes. The registrar/lecturer browser walkthrough was confirmed.
+- **TTU-3-04 implementation — 2026-12-14:** Added institution-scoped registration rules with optional programme/semester scope, registration dates, credit limits, configurable prerequisite/prior-pass/financial-clearance flags and automatic/HOD/Dean/Registrar approval paths. API validation and audit events are present; staff UI supports create, edit and activate/deactivate, filters semester options to the selected institution, and labels the settings as assumptions pending TTU confirmation. Rule matching and eligibility were implemented under TTU-3-05.
+- **TTU-FE-3-04 visual check — 2026-12-14:** Product owner confirmed the visual check and requested progression to the next logical task.
+- **TTU-3-05 implementation — 2026-12-14:** Added a self-only, non-persistent student eligibility preview. It checks active profile/enrolment, offering/course/year and class-group availability, semester/rule dates, cohort curriculum membership and combined credit limits. Rule precedence is exact programme+semester, semester-only, programme-only, then institution-wide; duplicate active rules at one scope block the preview. Prerequisite relationships, official result history and finance clearance data do not exist yet, so required checks return pending with an explanation. The student workspace supports selecting offerings and displays per-course checks plus an aggregate result. Django system check and frontend TypeScript/production build pass; the product owner confirmed the visual check under the following note.
+- **TTU-FE-3-05 visual check — 2026-12-14:** Product owner confirmed the visual check and requested the next logical task.
+- **TTU-3-06 implementation — 2026-12-14:** Added student course registration requests, selected-course rows and immutable event history. Student requests are self-only, unique per semester, eligibility is rechecked during submission, and the exact registration-policy snapshot is retained for each submission. Automatic rules approve immediately; HOD/Dean/Registrar requests are actionable only within matching active role scope. Returned requests include a required message and can be corrected and resubmitted with the prior submission's course set preserved in history. The student portal shows selection, submission, current status and history; staff get a scoped approval queue. Migrations 0010 and 0011 are applied locally; Django system check, migration consistency and frontend TypeScript/production build pass. API tests and browser visual walkthrough were not run during implementation.
+- **TTU-FE-3-06 visual check — 2026-12-14:** Product owner confirmed the student submission and scoped HOD decision walkthrough.
+- **TTU-3-07 implementation — 2026-12-14:** Added a read-only /api/v1/course-class-lists/ report derived from approved registration items, with per-offering totals and students scoped to their own record, active lecturer assignments, HOD department, Dean faculty, or Registrar/Academic Affairs institution. Added a student approved-course semester view, staff class-list workspace with refresh and CSV export, and documentation. No duplicate class-list table or migration is needed; approvals appear in the next query. Product owner visually confirmed the class-list walkthrough; timetable times and rooms are implemented under TTU-3-08.
+- **TTU-FE-3-07 visual check — 2026-12-14:** Product owner confirmed the student schedule and staff class-list/CSV walkthrough.
+- **TTU-3-08 implementation — 2026-12-14:** Added weekly recurring timetable sessions with optional class group, activity, weekday, local start/end time and venue. Model validation blocks overlapping sessions for the same offering/group and same-institution venue conflicts. Institutional changes are audited; cancelled sessions are retained and can be restored. The role-scoped API provides approved-registration schedules to students, active assigned offerings to lecturers, organizational views to HODs/Deans and institutional views to Registrar/Academic Affairs. Student group assignment, room inventory, dated exceptions and student/lecturer clash detection remain policy-dependent follow-up. Migration 0012 is applied locally; Django system check, migration consistency, Python compilation and frontend TypeScript/production build pass. The product owner confirmed the timetable visual walkthrough. TTU-3-09 API coverage also verifies student and lecturer schedule visibility.
+- **TTU-FE-3-08 visual check — 2026-12-14:** Product owner confirmed the registrar session setup, student and lecturer visibility, and cancel/restore walkthrough.
+- **TTU-3-09 API and visual verification — 2026-12-14:** Added five focused API integration tests covering self-only non-persistent eligibility previews, inactive-student/prerequisite fail-closed cases, cross-institution and duplicate-course boundaries, HOD/Dean/Registrar decision scopes, mandatory return messages, changed-policy resubmission snapshots, student-private registration history, and approved-registration class-list/timetable visibility. The focused workflow suite passes (5 tests), all 36 institutional API tests pass, and the product owner confirmed the integrated browser walkthrough.
+- **TTU-4-01 implementation and visual check — 2026-12-14:** Added one institution-scoped learning space per course offering, audited create/update API operations, and an administration screen to create and review spaces. Migration 0013 is applied locally; the product owner confirmed creation and persistence after refresh.
+- **TTU-4-02 implementation — 2026-12-14:** Learning-space reads are filtered to a student's approved registrations and a lecturer's currently effective assignments; scoped academic managers can review their organizational spaces. A membership endpoint returns current students/lecturers and a live in-sync timestamp directly from SMS source records, with no duplicated membership table to drift. Student, lecturer and staff views are wired; visual confirmation is pending.
 
 ## Phase 4 — LMS and learning operations
 
 **Status:** Not started — backend 0/10; paired frontend 0/10.
 
-- [ ] TTU-4-01 Create learning spaces associated with course offerings.
-  - [ ] TTU-FE-4-01 (paired with TTU-4-01) Build learning-space creation and overview screens linked to course offerings.
-- [ ] TTU-4-02 Synchronize access for approved students and assigned lecturers.
-  - [ ] TTU-FE-4-02 (paired with TTU-4-02) Show student/lecturer membership and synchronization status from approved registration and assignment.
+- [x] TTU-4-01 Create learning spaces associated with course offerings. (One institution-scoped space per offering, audited API and manager workspace.)
+  - [x] TTU-FE-4-01 Build learning-space creation and overview screens linked to course offerings. (Product owner visually confirmed creation and persistence.)
+- [ ] TTU-4-02 (In progress — implementation ready for visual review) Synchronize access for approved students and assigned lecturers. (Space access is derived live from approved registration and effective-dated lecturer assignment.)
+  - [ ] TTU-FE-4-02 (In progress — implementation ready for visual review) Show student/lecturer membership and synchronization status from approved registration and assignment.
 - [ ] TTU-4-03 Implement learning materials, announcements and discussions as scoped.
   - [ ] TTU-FE-4-03 (paired with TTU-4-03) Build learning-material, announcement and discussion views for each course role.
 - [ ] TTU-4-04 Implement assignment setup, deadlines and allowed submission formats.

@@ -21,10 +21,12 @@ class CurrentUserSerializer(serializers.ModelSerializer):
     can_onboard_students = serializers.SerializerMethodField()
     can_access_student_workspace = serializers.SerializerMethodField()
     can_view_audit_events = serializers.SerializerMethodField()
+    can_access_assigned_courses = serializers.SerializerMethodField()
+    can_manage_lecturer_assignments = serializers.SerializerMethodField()
 
     class Meta:
         model = get_user_model()
-        fields = ["id", "email", "first_name", "last_name", "role_assignments", "can_manage_role_assignments", "can_assign_platform_admin", "can_view_institution_structure", "can_manage_institution_structure", "can_create_institution", "can_review_admissions", "can_onboard_students", "can_access_student_workspace", "can_view_audit_events"]
+        fields = ["id", "email", "first_name", "last_name", "role_assignments", "can_manage_role_assignments", "can_assign_platform_admin", "can_view_institution_structure", "can_manage_institution_structure", "can_create_institution", "can_review_admissions", "can_onboard_students", "can_access_student_workspace", "can_view_audit_events", "can_access_assigned_courses", "can_manage_lecturer_assignments"]
         read_only_fields = fields
 
     def get_role_assignments(self, user):
@@ -83,6 +85,13 @@ class CurrentUserSerializer(serializers.ModelSerializer):
 
     def get_can_view_audit_events(self, user):
         return can_view_audit_events(user)
+
+    def get_can_access_assigned_courses(self, user):
+        return active_role_assignments(user).filter(role=RoleAssignment.Role.LECTURER).exists()
+
+    def get_can_manage_lecturer_assignments(self, user):
+        ids = manageable_institution_ids(user)
+        return ids is None or bool(ids)
 
 class CurrentUserView(RetrieveAPIView):
     serializer_class = CurrentUserSerializer

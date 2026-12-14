@@ -2,6 +2,7 @@ import uuid
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.db.models import Q
 
 class Institution(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -311,6 +312,38 @@ class CourseOffering(models.Model):
     def __str__(self):
         return f"{self.offering_code} — {self.course.code} ({self.semester})"
 
+class LearningSpace(models.Model):
+    """LMS container for one semester-specific course offering."""
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        ARCHIVED = "archived", "Archived"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    offering = models.OneToOneField(CourseOffering, on_delete=models.PROTECT, related_name="learning_space")
+    title = models.CharField(max_length=160, blank=True)
+    description = models.TextField(blank=True)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.ACTIVE)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="created_learning_spaces")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["offering__semester__starts_on", "offering__course__code"]
+
+    @property
+    def institution_id(self):
+        return self.offering.institution_id
+
+    def clean(self):
+        super().clean()
+        if self.offering_id and self.offering.status == CourseOffering.Status.CLOSED:
+            raise ValidationError({"offering": "A learning space cannot be created or edited for a closed course offering."})
+        if self.offering_id and not self.title.strip():
+            self.title = f"{self.offering.course.code} — {self.offering.course.title}"
+
+    def __str__(self):
+        return self.title or str(self.offering)
+
 class ClassGroup(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     offering = models.ForeignKey(CourseOffering, on_delete=models.PROTECT, related_name="class_groups")
@@ -337,6 +370,243 @@ class ClassGroup(models.Model):
 
     def __str__(self):
         return f"{self.offering.offering_code} — {self.code}: {self.name}"
+
+class LecturerAssignment(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    offering = models.ForeignKey(CourseOffering, on_delete=models.PROTECT, related_name="lecturer_assignments")
+    lecturer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="course_offering_assignments")
+    is_primary = models.BooleanField(default=True)
+    starts_at = models.DateField(null=True, blank=True)
+    ends_at = models.DateField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["offering__offering_code", "-is_primary", "lecturer__last_name", "lecturer__first_name"]
+        constraints = [
+            models.UniqueConstraint(fields=["offering", "lecturer"], name="unique_lecturer_per_offering"),
+        ]
+
+    @property
+    def institution_id(self):
+        return self.offering.institution_id
+
+    def clean(self):
+        super().clean()
+        if self.ends_at and self.starts_at and self.ends_at < self.starts_at:
+            raise ValidationError({"ends_at": "The assignment end date must be on or after the start date."})
+
+    def __str__(self):
+        return f"{self.offering.offering_code} — {self.lecturer}"
+
+class TimetableSession(models.Model):
+    class DayOfWeek(models.IntegerChoices):
+        MONDAY = 0, "Monday"
+        TUESDAY = 1, "Tuesday"
+        WEDNESDAY = 2, "Wednesday"
+        THURSDAY = 3, "Thursday"
+        FRIDAY = 4, "Friday"
+        SATURDAY = 5, "Saturday"
+        SUNDAY = 6, "Sunday"
+
+    class ActivityType(models.TextChoices):
+        LECTURE = "lecture", "Lecture"
+        TUTORIAL = "tutorial", "Tutorial"
+        PRACTICAL = "practical", "Practical"
+        LAB = "lab", "Laboratory"
+        OTHER = "other", "Other"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    offering = models.ForeignKey(CourseOffering, on_delete=models.PROTECT, related_name="timetable_sessions")
+    class_group = models.ForeignKey(ClassGroup, on_delete=models.PROTECT, null=True, blank=True, related_name="timetable_sessions")
+    activity_type = models.CharField(max_length=16, choices=ActivityType.choices, default=ActivityType.LECTURE)
+    day_of_week = models.PositiveSmallIntegerField(choices=DayOfWeek.choices)
+    starts_at = models.TimeField()
+    ends_at = models.TimeField()
+    venue = models.CharField(max_length=120, blank=True)
+    is_cancelled = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["day_of_week", "starts_at", "offering__course__code"]
+
+    @property
+    def institution_id(self):
+        return self.offering.institution_id
+
+    def clean(self):
+        super().clean()
+        if self.starts_at and self.ends_at and self.ends_at <= self.starts_at:
+            raise ValidationError({"ends_at": "A timetable session must end after it starts on the same day."})
+        if self.class_group_id and self.offering_id and self.class_group.offering_id != self.offering_id:
+            raise ValidationError({"class_group": "The selected class group must belong to this course offering."})
+        if not self.offering_id or self.day_of_week is None or self.starts_at is None or self.ends_at is None:
+            return
+
+        overlapping = TimetableSession.objects.filter(
+            day_of_week=self.day_of_week,
+            starts_at__lt=self.ends_at,
+            ends_at__gt=self.starts_at,
+            is_cancelled=False,
+        ).exclude(pk=self.pk)
+        if self.class_group_id:
+            course_overlap = overlapping.filter(offering_id=self.offering_id).filter(
+                Q(class_group__isnull=True) | Q(class_group_id=self.class_group_id)
+            )
+        else:
+            course_overlap = overlapping.filter(offering_id=self.offering_id)
+        if course_overlap.exists():
+            raise ValidationError({"starts_at": "This course or class group already has an overlapping session on that day."})
+
+        if self.venue.strip():
+            room_overlap = overlapping.filter(
+                offering__course__institution_id=self.offering.course.institution_id,
+                venue__iexact=self.venue.strip(),
+            )
+            if room_overlap.exists():
+                raise ValidationError({"venue": "This venue is already in use by another session at that time."})
+
+    def __str__(self):
+        return f"{self.offering.course.code} — {self.get_day_of_week_display()} {self.starts_at}-{self.ends_at}"
+
+class RegistrationRule(models.Model):
+    class ApprovalMode(models.TextChoices):
+        AUTOMATIC = "automatic", "Automatic approval"
+        HOD = "hod", "HOD approval"
+        DEAN = "dean", "Dean approval"
+        REGISTRAR = "registrar", "Registrar approval"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    institution = models.ForeignKey(Institution, on_delete=models.PROTECT, related_name="registration_rules")
+    programme = models.ForeignKey(Programme, on_delete=models.PROTECT, null=True, blank=True, related_name="registration_rules")
+    semester = models.ForeignKey(Semester, on_delete=models.PROTECT, null=True, blank=True, related_name="registration_rules")
+    name = models.CharField(max_length=160)
+    opens_on = models.DateField(null=True, blank=True)
+    closes_on = models.DateField(null=True, blank=True)
+    maximum_credits = models.DecimalField(max_digits=6, decimal_places=2, default=24)
+    require_prerequisites = models.BooleanField(default=True)
+    require_prior_passes = models.BooleanField(default=True)
+    require_financial_clearance = models.BooleanField(default=False)
+    approval_mode = models.CharField(max_length=16, choices=ApprovalMode.choices, default=ApprovalMode.HOD)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["institution__name", "name"]
+
+    def clean(self):
+        super().clean()
+        if self.closes_on and self.opens_on and self.closes_on < self.opens_on:
+            raise ValidationError({"closes_on": "Registration must close on or after it opens."})
+        if self.maximum_credits is not None and self.maximum_credits < 0:
+            raise ValidationError({"maximum_credits": "Maximum credits cannot be negative."})
+        if self.programme_id and self.institution_id and self.programme.department.faculty.institution_id != self.institution_id:
+            raise ValidationError({"programme": "The programme must belong to the rule institution."})
+        if self.semester_id and self.institution_id and self.semester.academic_year.calendar_track.institution_id != self.institution_id:
+            raise ValidationError({"semester": "The semester must belong to the rule institution."})
+        if self.opens_on and self.semester_id and self.opens_on > self.semester.ends_on:
+            raise ValidationError({"opens_on": "Registration cannot open after the semester ends."})
+        if self.closes_on and self.semester_id and self.closes_on > self.semester.ends_on:
+            raise ValidationError({"closes_on": "Registration cannot close after the semester ends."})
+
+    def __str__(self):
+        return f"{self.name} ({self.institution.code})"
+
+class CourseRegistration(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending_approval", "Pending approval"
+        APPROVED = "approved", "Approved"
+        REJECTED = "rejected", "Changes requested"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    student = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="course_registrations")
+    enrolment = models.ForeignKey("StudentProgrammeEnrolment", on_delete=models.PROTECT, related_name="course_registrations")
+    semester = models.ForeignKey(Semester, on_delete=models.PROTECT, related_name="course_registrations")
+    registration_rule = models.ForeignKey(RegistrationRule, on_delete=models.PROTECT, related_name="course_registrations")
+    approval_mode = models.CharField(max_length=16, choices=RegistrationRule.ApprovalMode.choices)
+    policy_snapshot = models.JSONField(default=dict, blank=True)
+    status = models.CharField(max_length=24, choices=Status.choices, default=Status.PENDING)
+    submitted_at = models.DateTimeField()
+    reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="reviewed_course_registrations")
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    review_message = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-submitted_at"]
+        constraints = [models.UniqueConstraint(fields=["student", "semester"], name="unique_student_course_registration_per_semester")]
+
+    @property
+    def institution_id(self):
+        return self.enrolment.institution_id
+
+    def clean(self):
+        super().clean()
+        if self.student_id and self.enrolment_id and self.student_id != self.enrolment.student_id:
+            raise ValidationError({"student": "The registration student must match the programme enrolment."})
+        if self.enrolment_id and self.semester_id:
+            enrolment = self.enrolment
+            semester = self.semester
+            if enrolment.cohort.entry_semester.academic_year.calendar_track_id != semester.academic_year.calendar_track_id:
+                raise ValidationError({"semester": "The registration period must use the student's calendar track."})
+            if enrolment.effective_from > semester.ends_on or (enrolment.effective_to and enrolment.effective_to < semester.starts_on):
+                raise ValidationError({"semester": "The student enrolment does not cover this registration period."})
+        if self.registration_rule_id and self.enrolment_id and self.registration_rule.institution_id != self.enrolment.institution_id:
+            raise ValidationError({"registration_rule": "The registration rule must belong to the student's institution."})
+
+    def __str__(self):
+        return f"{self.student} — {self.semester} ({self.status})"
+
+class CourseRegistrationItem(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    registration = models.ForeignKey(CourseRegistration, on_delete=models.CASCADE, related_name="items")
+    offering = models.ForeignKey(CourseOffering, on_delete=models.PROTECT, related_name="student_registrations")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["offering__course__code"]
+        constraints = [models.UniqueConstraint(fields=["registration", "offering"], name="unique_offering_per_course_registration")]
+
+    def clean(self):
+        super().clean()
+        if self.registration_id and self.offering_id:
+            registration = self.registration
+            if self.offering.semester_id != registration.semester_id:
+                raise ValidationError({"offering": "All selected offerings must belong to the registration semester."})
+            if self.offering.programme_id and self.offering.programme_id != registration.enrolment.cohort.programme_id:
+                raise ValidationError({"offering": "The offering must match the student's enrolled programme."})
+
+    def __str__(self):
+        return f"{self.registration_id} — {self.offering.offering_code}"
+
+class CourseRegistrationHistory(models.Model):
+    class EventType(models.TextChoices):
+        SUBMITTED = "submitted", "Submitted"
+        RESUBMITTED = "resubmitted", "Resubmitted"
+        AUTO_APPROVED = "auto_approved", "Automatically approved"
+        APPROVED = "approved", "Approved"
+        REJECTED = "rejected", "Changes requested"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    registration = models.ForeignKey(CourseRegistration, on_delete=models.PROTECT, related_name="history")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="course_registration_events")
+    event_type = models.CharField(max_length=24, choices=EventType.choices)
+    from_status = models.CharField(max_length=24, blank=True)
+    to_status = models.CharField(max_length=24)
+    message = models.TextField(blank=True)
+    details = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError("Course registration history is immutable.")
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.registration_id} — {self.get_event_type_display()}"
 
 class CalendarEvent(models.Model):
     class EventType(models.TextChoices):

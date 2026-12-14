@@ -80,7 +80,7 @@ button { cursor: pointer; }
 .calendar-record > div strong { color: #344a3c; font-size: 13px; overflow-wrap: anywhere; }
 .calendar-record > div span { color: #65746b; font-size: 11px; line-height: 1.45; }
 .status-pill { padding: 4px 8px; border-radius: 99px; color: #526b5b; background: #edf2ee; font-size: 10px; font-weight: 750; text-transform: capitalize; }
-.status-pill.published, .status-pill.open { color: #236246; background: #e4f3e9; }
+.status-pill.published, .status-pill.open, .status-pill.active { color: #236246; background: #e4f3e9; }
 .status-pill.retired, .status-pill.closed { color: #6f5d5d; background: #f1ebeb; }
 .calendar-record h3 { margin: 10px 0 4px; color: #344a3c; font: 700 14px Manrope, sans-serif; overflow-wrap: anywhere; }
 .calendar-record p { margin: 5px 0; color: #65746b; font-size: 12px; line-height: 1.5; }
@@ -341,4 +341,31 @@ summary { min-height: 36px; }
 @media (forced-colors: active) {
   :where(a, button, input, select, textarea, summary):focus-visible { outline-color: Highlight; }
   .status-badge, .review-status, .demo-label, .count-pill { border: 1px solid currentColor; }
+}
+
+.table-wrap { width: 100%; overflow-x: auto; border: 1px solid #e1e9e2; border-radius: 8px; }
+.table-wrap table { width: 100%; border-collapse: collapse; text-align: left; font-size: 12px; }
+.table-wrap th, .table-wrap td { padding: 10px 12px; border-bottom: 1px solid #e8eee9; vertical-align: top; }
+.table-wrap th { color: #3d5948; background: #f3f7f3; font-size: 11px; }
+.table-wrap td { color: #52645b; }
+.table-wrap tr:last-child td { border-bottom: 0; }
+.timetable-week { display: grid; gap: 18px; margin-top: 20px; }
+.timetable-day { display: grid; gap: 8px; }
+.timetable-day h3 { margin: 0; color: #315b42; font: 700 15px Manrope, sans-serif; }
+.timetable-session { display: grid; grid-template-columns: minmax(115px, .35fr) minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 12px; border: 1px solid #dce8df; border-radius: 9px; background: #fff; }
+.timetable-time, .timetable-detail { display: grid; gap: 4px; }
+.timetable-time strong, .timetable-detail strong { color: #344a3c; font-size: 12px; }
+.timetable-time span, .timetable-detail span, .timetable-detail small { color: #607067; font-size: 11px; }
+.timetable-cancelled { color: #8b332d; font-size: 11px; font-weight: 700; }
+.timetable-session.cancelled { border-color: #e6c5c0; background: #fff7f5; }
+.timetable-form { margin-top: 22px; padding-top: 18px; border-top: 1px solid #e2eae3; }
+.timetable-form h3 { margin: 0; color: #315b42; font: 700 15px Manrope, sans-serif; }
+.timetable-form > .student-data-note { margin: 0; }
+.role-scope-list small { display: block; margin-top: 4px; color: #607067; font-size: 11px; }
+.role-scope-list .timetable-cancelled { color: #8b332d; }
+
+@media (max-width: 720px) {
+  .timetable-session { grid-template-columns: minmax(0, 1fr) auto; }
+  .timetable-detail { grid-column: 1 / -1; grid-row: 2; }
+  .timetable-session > .secondary-button { grid-column: 2; grid-row: 1; }
 }

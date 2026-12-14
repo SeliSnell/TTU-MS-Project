@@ -2,9 +2,9 @@ from rest_framework import serializers
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Q
 from django.contrib.auth import get_user_model
-from apps.core.access import manageable_institution_ids
+from apps.core.access import active_role_assignments, manageable_institution_ids
 from apps.identity.models import RoleAssignment
-from .models import AcademicYear, CalendarEvent, CalendarTrack, Campus, ClassGroup, Course, CourseOffering, Department, Faculty, Institution, Programme, ProgrammeCohort, ProgrammeCurriculumCourse, ProgrammeCurriculumVersion, Semester, StudentPeriodStanding, StudentProgrammeEnrolment
+from .models import AcademicYear, CalendarEvent, CalendarTrack, Campus, ClassGroup, Course, CourseOffering, CourseRegistration, CourseRegistrationHistory, CourseRegistrationItem, Department, Faculty, Institution, LearningSpace, LecturerAssignment, Programme, ProgrammeCohort, ProgrammeCurriculumCourse, ProgrammeCurriculumVersion, RegistrationRule, Semester, StudentPeriodStanding, StudentProgrammeEnrolment, TimetableSession
 
 class ScopedForeignKeySerializer(serializers.ModelSerializer):
     scoped_relations = {}
@@ -163,6 +163,30 @@ class CourseOfferingSerializer(ScopedForeignKeySerializer):
         self.validate_model(instance)
         return attrs
 
+class LearningSpaceSerializer(ScopedForeignKeySerializer):
+    scoped_relations = {"offering": (CourseOffering, "course__institution_id")}
+    institution = serializers.UUIDField(source="offering.course.institution_id", read_only=True)
+    offering_code = serializers.CharField(source="offering.offering_code", read_only=True)
+    course_code = serializers.CharField(source="offering.course.code", read_only=True)
+    course_title = serializers.CharField(source="offering.course.title", read_only=True)
+    semester_name = serializers.CharField(source="offering.semester.name", read_only=True)
+    academic_year_name = serializers.CharField(source="offering.semester.academic_year.name", read_only=True)
+    class Meta:
+        model = LearningSpace
+        fields = ["id", "institution", "offering", "offering_code", "course_code", "course_title", "semester_name", "academic_year_name", "title", "description", "status", "created_by", "created_at", "updated_at"]
+        read_only_fields = ["id", "institution", "status", "created_by", "created_at", "updated_at"]
+    def validate(self, attrs):
+        instance = self.instance or LearningSpace()
+        for key, value in attrs.items():
+            setattr(instance, key, value)
+        offering = attrs.get("offering", instance.offering if instance.offering_id else None)
+        requested_title = attrs.get("title", instance.title)
+        if offering and not requested_title.strip():
+            attrs["title"] = f"{offering.course.code} — {offering.course.title}"
+            instance.title = attrs["title"]
+        self.validate_model(instance)
+        return attrs
+
 class ClassGroupSerializer(ScopedForeignKeySerializer):
     scoped_relations = {"offering": (CourseOffering, "course__institution_id")}
     institution = serializers.UUIDField(source="offering.course.institution_id", read_only=True)
@@ -182,6 +206,122 @@ class ClassGroupSerializer(ScopedForeignKeySerializer):
             setattr(instance, key, value)
         self.validate_model(instance)
         return attrs
+
+class TimetableSessionSerializer(ScopedForeignKeySerializer):
+    scoped_relations = {
+        "offering": (CourseOffering, "course__institution_id"),
+        "class_group": (ClassGroup, "offering__course__institution_id"),
+    }
+    institution = serializers.UUIDField(source="offering.course.institution_id", read_only=True)
+    offering_code = serializers.CharField(source="offering.offering_code", read_only=True)
+    course_code = serializers.CharField(source="offering.course.code", read_only=True)
+    course_title = serializers.CharField(source="offering.course.title", read_only=True)
+    semester_name = serializers.CharField(source="offering.semester.name", read_only=True)
+    academic_year_name = serializers.CharField(source="offering.semester.academic_year.name", read_only=True)
+    class_group_code = serializers.CharField(source="class_group.code", read_only=True, allow_null=True)
+    day_label = serializers.CharField(source="get_day_of_week_display", read_only=True)
+    activity_label = serializers.CharField(source="get_activity_type_display", read_only=True)
+
+    class Meta:
+        model = TimetableSession
+        fields = ["id", "institution", "offering", "offering_code", "course_code", "course_title", "semester_name", "academic_year_name", "class_group", "class_group_code", "activity_type", "activity_label", "day_of_week", "day_label", "starts_at", "ends_at", "venue", "is_cancelled", "created_at"]
+        read_only_fields = ["id", "institution", "offering_code", "course_code", "course_title", "semester_name", "academic_year_name", "class_group_code", "day_label", "activity_label", "is_cancelled", "created_at"]
+
+    def validate(self, attrs):
+        instance = self.instance or TimetableSession()
+        for key, value in attrs.items():
+            setattr(instance, key, value)
+        self.validate_model(instance)
+        return attrs
+
+class LecturerAssignmentSerializer(ScopedForeignKeySerializer):
+    scoped_relations = {"offering": (CourseOffering, "course__institution_id")}
+    institution = serializers.UUIDField(source="offering.course.institution_id", read_only=True)
+    offering_code = serializers.CharField(source="offering.offering_code", read_only=True)
+    course_code = serializers.CharField(source="offering.course.code", read_only=True)
+    course_title = serializers.CharField(source="offering.course.title", read_only=True)
+    semester_name = serializers.CharField(source="offering.semester.name", read_only=True)
+    lecturer_name = serializers.SerializerMethodField()
+    lecturer_email = serializers.EmailField(source="lecturer.email", read_only=True)
+
+    class Meta:
+        model = LecturerAssignment
+        fields = ["id", "institution", "offering", "offering_code", "course_code", "course_title", "semester_name", "lecturer", "lecturer_name", "lecturer_email", "is_primary", "starts_at", "ends_at", "created_at"]
+        read_only_fields = ["id", "institution", "offering_code", "course_code", "course_title", "semester_name", "lecturer_name", "lecturer_email", "created_at"]
+
+    def get_lecturer_name(self, assignment):
+        return assignment.lecturer.get_full_name() or assignment.lecturer.email
+
+    def validate(self, attrs):
+        instance = self.instance or LecturerAssignment()
+        for key, value in attrs.items():
+            setattr(instance, key, value)
+        lecturer = attrs.get("lecturer") if "lecturer" in attrs else instance.lecturer
+        if lecturer and not active_role_assignments(lecturer).filter(role=RoleAssignment.Role.LECTURER).exists():
+            raise serializers.ValidationError({"lecturer": "The selected account must have an active lecturer role."})
+        self.validate_model(instance)
+        return attrs
+
+class RegistrationRuleSerializer(ScopedForeignKeySerializer):
+    scoped_relations = {
+        "institution": (Institution, "pk"),
+        "programme": (Programme, "department__faculty__institution_id"),
+        "semester": (Semester, "academic_year__calendar_track__institution_id"),
+    }
+    institution_name = serializers.CharField(source="institution.name", read_only=True)
+    institution_code = serializers.CharField(source="institution.code", read_only=True)
+    programme_name = serializers.CharField(source="programme.name", read_only=True)
+    programme_code = serializers.CharField(source="programme.code", read_only=True)
+    semester_name = serializers.CharField(source="semester.name", read_only=True)
+    academic_year_name = serializers.CharField(source="semester.academic_year.name", read_only=True)
+
+    class Meta:
+        model = RegistrationRule
+        fields = ["id", "institution", "institution_name", "institution_code", "programme", "programme_name", "programme_code", "semester", "semester_name", "academic_year_name", "name", "opens_on", "closes_on", "maximum_credits", "require_prerequisites", "require_prior_passes", "require_financial_clearance", "approval_mode", "is_active", "created_at"]
+        read_only_fields = ["id", "institution_name", "institution_code", "programme_name", "programme_code", "semester_name", "academic_year_name", "created_at"]
+
+    def validate(self, attrs):
+        instance = self.instance or RegistrationRule()
+        for key, value in attrs.items():
+            setattr(instance, key, value)
+        self.validate_model(instance)
+        return attrs
+
+class CourseRegistrationItemSerializer(serializers.ModelSerializer):
+    offering_code = serializers.CharField(source="offering.offering_code", read_only=True)
+    course_code = serializers.CharField(source="offering.course.code", read_only=True)
+    course_title = serializers.CharField(source="offering.course.title", read_only=True)
+    class Meta:
+        model = CourseRegistrationItem
+        fields = ["id", "offering", "offering_code", "course_code", "course_title", "created_at"]
+        read_only_fields = fields
+
+class CourseRegistrationHistorySerializer(serializers.ModelSerializer):
+    actor_name = serializers.SerializerMethodField()
+    event_label = serializers.CharField(source="get_event_type_display", read_only=True)
+    class Meta:
+        model = CourseRegistrationHistory
+        fields = ["id", "event_type", "event_label", "from_status", "to_status", "message", "details", "actor_name", "created_at"]
+        read_only_fields = fields
+    def get_actor_name(self, obj):
+        return obj.actor.get_full_name() or obj.actor.email
+
+class CourseRegistrationSerializer(serializers.ModelSerializer):
+    student_email = serializers.EmailField(source="student.email", read_only=True)
+    student_name = serializers.SerializerMethodField()
+    programme_name = serializers.CharField(source="enrolment.cohort.programme.name", read_only=True)
+    programme_code = serializers.CharField(source="enrolment.cohort.programme.code", read_only=True)
+    semester_name = serializers.CharField(source="semester.name", read_only=True)
+    academic_year_name = serializers.CharField(source="semester.academic_year.name", read_only=True)
+    approval_label = serializers.CharField(source="get_approval_mode_display", read_only=True)
+    items = CourseRegistrationItemSerializer(many=True, read_only=True)
+    history = CourseRegistrationHistorySerializer(many=True, read_only=True)
+    class Meta:
+        model = CourseRegistration
+        fields = ["id", "student", "student_email", "student_name", "enrolment", "programme_name", "programme_code", "semester", "semester_name", "academic_year_name", "registration_rule", "approval_mode", "approval_label", "policy_snapshot", "status", "submitted_at", "reviewed_by", "reviewed_at", "review_message", "created_at", "updated_at", "items", "history"]
+        read_only_fields = fields
+    def get_student_name(self, obj):
+        return obj.student.get_full_name() or obj.student.email
 
 class CalendarEventSerializer(ScopedForeignKeySerializer):
     scoped_relations = {

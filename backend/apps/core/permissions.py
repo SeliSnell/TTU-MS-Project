@@ -34,6 +34,29 @@ class RoleAssignmentPermission(BasePermission):
         return bool(request.user and request.user.is_authenticated and can_manage_role_assignments(request.user))
 
 
+class LecturerAssignmentPermission(BasePermission):
+    """Lecturers read their own assignments; institutional managers create and end them."""
+
+    def has_permission(self, request, view):
+        if not request.user or not request.user.is_authenticated:
+            return False
+        if request.method in SAFE_METHODS:
+            return True
+        ids = manageable_institution_ids(request.user)
+        return ids is None or bool(ids)
+
+    def has_object_permission(self, request, view, obj):
+        if request.method in SAFE_METHODS:
+            if obj.lecturer_id == request.user.pk:
+                return True
+            institution_id = obj.institution_id
+            ids = manageable_institution_ids(request.user)
+            return ids is None or institution_id in ids
+        institution_id = obj.institution_id
+        ids = manageable_institution_ids(request.user)
+        return ids is None or institution_id in ids
+
+
 class AuditEventPermission(BasePermission):
     """Audit history is visible to platform admins and institution-level academic managers."""
 

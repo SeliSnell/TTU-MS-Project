@@ -49,7 +49,13 @@ type AcademicYearOption = { id: string; calendar_track: string; institution: str
 type SemesterOption = { id: string; academic_year: string; name: string; number: number; starts_on: string; ends_on: string; registration_opens_on: string | null; registration_closes_on: string | null };
 type CalendarEventOption = { id: string; academic_year: string; semester: string | null; title: string; event_type: string; starts_on: string; ends_on: string; description: string; is_published: boolean };
 type CourseOfferingOption = { id: string; institution: string; course: string; course_code: string; course_title: string; semester: string; semester_name: string; academic_year_name: string; programme: string | null; curriculum_requirement: string | null; offering_code: string; status: "planned" | "open" | "closed"; is_available: boolean };
+type LearningSpaceOption = { id: string; institution: string; offering: string; offering_code: string; course_code: string; course_title: string; semester_name: string; academic_year_name: string; title: string; description: string; status: "active" | "archived"; created_at: string; updated_at: string };
+type LearningSpaceMembership = { space_id: string; synchronization_status: "in_sync"; synchronization_mode: "live"; checked_at: string; student_count: number; lecturer_count: number; members: Array<{ user_id: string; email: string; name: string; role: "student" | "lecturer"; source: "approved_registration" | "active_lecturer_assignment"; source_id: string; active_since: string | null }> };
+type EligibilityCheck = { code: string; status: "pass" | "blocked" | "pending" | "not_required"; message: string };
+type EligibilityPreview = { status: "eligible" | "blocked" | "needs_review"; can_submit: boolean; checked_on: string; credit_summary: { total_credits: string; maximum_credits: string | null; status: string; message: string }; results: Array<{ offering_id: string; semester_id: string; course_code: string; course_title: string; semester: string; academic_year: string; credits: string | null; rule_name: string | null; registration_rule_id: string | null; approval_mode: string | null; checks: EligibilityCheck[] }> };
 type ClassGroupOption = { id: string; institution: string; offering: string; offering_code: string; course_code: string; semester_name: string; offering_status: CourseOfferingOption["status"]; code: string; name: string; capacity: number | null; is_available: boolean };
+type LecturerAssignmentOption = { id: string; institution: string; offering: string; offering_code: string; course_code: string; course_title: string; semester_name: string; lecturer: string; lecturer_name: string; lecturer_email: string; is_primary: boolean; starts_at: string | null; ends_at: string | null };
+type RegistrationRuleOption = { id: string; institution: string; institution_name: string; institution_code: string; programme: string | null; programme_name: string | null; programme_code: string | null; semester: string | null; semester_name: string | null; academic_year_name: string | null; name: string; opens_on: string | null; closes_on: string | null; maximum_credits: string; require_prerequisites: boolean; require_prior_passes: boolean; require_financial_clearance: boolean; approval_mode: "automatic" | "hod" | "dean" | "registrar"; is_active: boolean };
 type AccountOption = { id: string; email: string; first_name: string; last_name: string };
 type RoleAssignmentRecord = { id: string; user: string; role: string; scope: string; institution: string | null; faculty: string | null; department: string | null; starts_at: string | null; ends_at: string | null; created_at: string };
 type IdentifierComponent = "institution_code" | "entry_year" | "programme_code" | "sequence";
@@ -67,11 +73,15 @@ type StudentWorkspaceProfile = {
 };
 type StaffEnrolment = { id: string; student: string; student_email: string; student_first_name: string; student_last_name: string; cohort: string; cohort_label: string; programme_name: string; programme_code: string; effective_from: string; effective_to: string | null; status: string; start_period_name: string; start_period_year: string; end_period_name: string | null; end_period_year: string | null };
 type StaffStanding = { id: string; enrolment: string; semester_name: string; academic_year_name: string; level: number; standing: string; recorded_at: string; notes: string };
+type RegistrationPolicySnapshot = { name: string; maximum_credits: string; approval_mode: string; require_prerequisites: boolean; require_prior_passes: boolean; require_financial_clearance: boolean };
+type CourseRegistrationRecord = { id: string; student: string; student_email: string; student_name: string; programme_name: string; programme_code: string; semester: string; semester_name: string; academic_year_name: string; approval_mode: string; approval_label: string; policy_snapshot: RegistrationPolicySnapshot; status: "pending_approval" | "approved" | "rejected"; submitted_at: string; reviewed_at: string | null; review_message: string; items: Array<{ id: string; offering: string; offering_code: string; course_code: string; course_title: string }>; history: Array<{ id: string; event_type: string; event_label: string; from_status: string; to_status: string; message: string; details: Record<string, unknown>; actor_name: string; created_at: string }> };
+type ClassListRecord = { offering_id: string; offering_code: string; course_code: string; course_title: string; semester_name: string; academic_year_name: string; enrollment_count: number; students: Array<{ student_id: string; student_name: string; student_email: string; programme_name: string }> };
+type TimetableSessionOption = { id: string; institution: string; offering: string; offering_code: string; course_code: string; course_title: string; semester_name: string; academic_year_name: string; class_group: string | null; class_group_code: string | null; activity_type: "lecture" | "tutorial" | "practical" | "lab" | "other"; activity_label: string; day_of_week: number; day_label: string; starts_at: string; ends_at: string; venue: string; is_cancelled: boolean; created_at: string };
 type AuditEvent = { id: string; actor_name: string; actor_email: string | null; institution: string | null; institution_name: string | null; institution_code: string | null; entity_type: string; entity_id: string; action: string; before_state: Record<string, unknown> | null; after_state: Record<string, unknown> | null; metadata: Record<string, unknown>; created_at: string };
 type StudentPeriod = { id: string; name: string; starts_on: string; ends_on: string; academic_year: string; academic_year_status: string };
 type Decision = { id: string; event_type: string; from_status: string; to_status: string; submission_version: number; applicant_message: string; actor_name?: string; created_at: string; internal_note?: string };
 type RoleAssignmentSummary = { role: string; role_label: string; scope: string; scope_label: string; institution_name: string | null; faculty_name: string | null; department_name: string | null };
-type CurrentUser = { id: string; email: string; first_name: string; last_name: string; role_assignments: RoleAssignmentSummary[]; can_manage_role_assignments: boolean; can_assign_platform_admin: boolean; can_view_institution_structure: boolean; can_manage_institution_structure: boolean; can_create_institution: boolean; can_review_admissions: boolean; can_onboard_students: boolean; can_access_student_workspace: boolean; can_view_audit_events: boolean };
+type CurrentUser = { id: string; email: string; first_name: string; last_name: string; role_assignments: RoleAssignmentSummary[]; can_manage_role_assignments: boolean; can_assign_platform_admin: boolean; can_view_institution_structure: boolean; can_manage_institution_structure: boolean; can_create_institution: boolean; can_review_admissions: boolean; can_onboard_students: boolean; can_access_student_workspace: boolean; can_view_audit_events: boolean; can_access_assigned_courses: boolean; can_manage_lecturer_assignments: boolean };
 type TokenPair = { access: string; refresh: string };
 type ApiError = { detail?: string; [key: string]: unknown };
 
@@ -247,20 +257,61 @@ function DecisionHistory({ applicationId, access, reviewer = false }: { applicat
 
 function StudentWorkspace({ access }: { access: string }) {
   const [profiles, setProfiles] = useState<StudentWorkspaceProfile[]>([]);
+  const [offerings, setOfferings] = useState<CourseOfferingOption[]>([]);
+  const [registrations, setRegistrations] = useState<CourseRegistrationRecord[]>([]);
+  const [timetableSessions, setTimetableSessions] = useState<TimetableSessionOption[]>([]);
+  const [selectedOfferings, setSelectedOfferings] = useState<string[]>([]);
+  const [eligibility, setEligibility] = useState<EligibilityPreview | null>(null);
+  const [checkingEligibility, setCheckingEligibility] = useState(false);
+  const [submittingRegistration, setSubmittingRegistration] = useState(false);
+  const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   async function loadWorkspace() {
     setLoading(true); setError("");
     try {
-      const result = await api<{ profiles: StudentWorkspaceProfile[] }>("/student-workspace/", {}, access);
+      const [result, available, savedRegistrations, scheduledSessions] = await Promise.all([
+        api<{ profiles: StudentWorkspaceProfile[] }>("/student-workspace/", {}, access),
+        api<{ results: CourseOfferingOption[] }>("/course-offerings/", {}, access),
+        api<CourseRegistrationRecord[]>("/student-course-registrations/", {}, access),
+        api<{ results: TimetableSessionOption[] }>("/timetable-sessions/", {}, access),
+      ]);
       setProfiles(result.profiles);
+      setOfferings(available.results);
+      setRegistrations(savedRegistrations);
+      setTimetableSessions(scheduledSessions.results);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Student information could not be loaded.");
     } finally { setLoading(false); }
   }
 
   useEffect(() => { void loadWorkspace(); }, [access]);
+  const lockedSemesters = new Set(registrations.filter((item) => item.status !== "rejected").map((item) => item.semester));
+
+  async function checkEligibility() {
+    setCheckingEligibility(true); setError("");
+    try {
+      const preview = await api<EligibilityPreview>("/student-registration-eligibility/", {
+        method: "POST", body: JSON.stringify({ offering_ids: selectedOfferings }),
+      }, access);
+      setEligibility(preview);
+    } catch (caught) { setError(caught instanceof Error ? caught.message : "Eligibility could not be checked."); }
+    finally { setCheckingEligibility(false); }
+  }
+
+  async function submitRegistration() {
+    setSubmittingRegistration(true); setError(""); setNotice("");
+    try {
+      const saved = await api<CourseRegistrationRecord>("/student-course-registrations/", {
+        method: "POST", body: JSON.stringify({ offering_ids: selectedOfferings }),
+      }, access);
+      setRegistrations((current) => [saved, ...current.filter((item) => item.id !== saved.id)]);
+      setSelectedOfferings([]); setEligibility(null);
+      setNotice(`Course registration submitted: ${saved.status.replaceAll("_", " ")}.`);
+    } catch (caught) { setError(caught instanceof Error ? caught.message : "Course registration could not be submitted."); }
+    finally { setSubmittingRegistration(false); }
+  }
 
   return <section className="student-workspace" aria-labelledby="student-workspace-title">
     <div className="section-heading"><div><p className="eyebrow">Student record</p><h2 id="student-workspace-title">Programme and academic history</h2><p className="subheading">Your student profile, enrolment status and recorded period standing.</p></div><button className="secondary-button" type="button" onClick={() => void loadWorkspace()} disabled={loading}>{loading ? "Refreshing…" : "Refresh record"}</button></div>
@@ -273,7 +324,215 @@ function StudentWorkspace({ access }: { access: string }) {
         <p className="student-period-caption">Entry period: {enrolment.cohort.entry_period.name} · {enrolment.cohort.entry_period.academic_year}. Started: {enrolment.start_period.name} · {enrolment.start_period.academic_year}{enrolment.end_period ? `. Ended: ${enrolment.end_period.name} · ${enrolment.end_period.academic_year}` : ""}</p>
         <div className="student-history"><h5>Academic period history</h5>{enrolment.period_history.length === 0 ? <p className="history-empty">No period standing has been recorded for this enrolment yet. This is not an academic result.</p> : <ol>{enrolment.period_history.map((period) => <li key={period.id}><div><strong>{period.period.name} · {period.period.academic_year}</strong><small>Level {period.level} · {period.standing}</small></div><time>{new Date(period.recorded_at).toLocaleDateString()}</time></li>)}</ol>}</div>
       </section>)}</div>}
-      <p className="student-data-note">This workspace shows enrolment and period-standing records. Published grades and course registration will appear when those workflows are implemented.</p>
+      <section className="student-history" aria-labelledby="eligibility-title">
+        <h5 id="eligibility-title">Course eligibility preview</h5>
+        <p className="student-data-note">Select courses to see current availability, your programme and credit checks, and any policy items that still need staff verification. This preview does not submit a registration.</p>
+        {offerings.length === 0 ? <p className="history-empty">No course offerings are visible in your institution scope.</p> : <div className="student-enrolment-list">{offerings.map((offering) => {
+          const semesterLocked = lockedSemesters.has(offering.semester);
+          return <label className="identifier-active-toggle" key={offering.id}><input type="checkbox" checked={selectedOfferings.includes(offering.id)} disabled={semesterLocked && !selectedOfferings.includes(offering.id)} onChange={(event) => { setSelectedOfferings((current) => event.target.checked ? [...current, offering.id] : current.filter((id) => id !== offering.id)); setEligibility(null); }} /> {offering.course_code} · {offering.course_title} — {offering.academic_year_name} / {offering.semester_name} ({offering.status}){semesterLocked ? " · registration already submitted" : ""}</label>;
+        })}</div>}
+        <button className="secondary-button" type="button" disabled={!selectedOfferings.length || checkingEligibility} onClick={() => void checkEligibility()}>{checkingEligibility ? "Checking…" : "Check selected courses"}</button>
+        {eligibility && <div className="student-enrolment-list" role="status" aria-live="polite">
+          <article className="calendar-record"><div><strong>Preview: {eligibility.status.replaceAll("_", " ")}</strong><span>Checked {eligibility.checked_on} · {eligibility.credit_summary.message}</span></div><span className={`status-pill ${eligibility.status === "eligible" ? "open" : eligibility.status === "blocked" ? "closed" : "planned"}`}>{eligibility.status.replaceAll("_", " ")}</span></article>
+          {eligibility.results.map((result) => <article className="calendar-record" key={result.offering_id}><div><strong>{result.course_code} · {result.course_title}</strong><span>{result.academic_year} / {result.semester} · {result.credits ?? "Credits unavailable"} credits{result.rule_name ? ` · Rule: ${result.rule_name}` : " · No matching rule"}</span>{result.checks.map((check) => <span key={check.code}><b>{check.code.replaceAll("_", " ")}: {check.status.replaceAll("_", " ")}</b> — {check.message}</span>)}</div></article>)}
+          {eligibility.can_submit && <button className="primary-button" type="button" disabled={submittingRegistration} onClick={() => void submitRegistration()}>{submittingRegistration ? "Submitting…" : "Submit course registration"}<span>→</span></button>}
+        </div>}
+      </section>
+      {notice && <p className="message success" role="status">{notice}</p>}
+      <section className="student-history" aria-labelledby="approved-courses-title">
+        <h5 id="approved-courses-title">My course schedule</h5>
+        <p className="student-data-note">Approved courses are grouped by semester. Where an offering has several class groups, each group's meeting is listed until student group assignment is available.</p>
+        {registrations.filter((registration) => registration.status === "approved").length === 0 ? <p className="history-empty">No course registrations have been approved yet.</p> : <div className="student-enrolment-list">{registrations.filter((registration) => registration.status === "approved").map((registration) => <article className="student-enrolment-card" key={registration.id}>
+          <div className="saved-top"><strong>{registration.academic_year_name} · {registration.semester_name}</strong><span className="review-status approved_for_offer">Approved</span></div>
+          <ul className="role-scope-list">{registration.items.map((item) => {
+            const meetings = timetableSessions.filter((session) => session.offering === item.offering);
+            return <li key={item.id}><strong>{item.course_code} · {item.course_title}</strong><span>{item.offering_code}</span>{meetings.length === 0 ? <small>Meeting schedule has not been published.</small> : meetings.map((meeting) => <small className={meeting.is_cancelled ? "timetable-cancelled" : ""} key={meeting.id}>{meeting.day_label} · {meeting.starts_at.slice(0, 5)}–{meeting.ends_at.slice(0, 5)}{meeting.venue ? ` · ${meeting.venue}` : ""}{meeting.class_group_code ? ` · Group ${meeting.class_group_code}` : ""}{meeting.is_cancelled ? " · Cancelled" : ` · ${meeting.activity_label}`}</small>)}
+            </li>;
+          })}</ul>
+        </article>)}</div>}
+      </section>
+      <section className="student-history" aria-labelledby="registration-history-title">
+        <h5 id="registration-history-title">Course registrations and history</h5>
+        {registrations.length === 0 ? <p className="history-empty">You have not submitted course registrations yet.</p> : <div className="student-enrolment-list">{registrations.map((registration) => <article className="student-enrolment-card" key={registration.id}>
+          <div className="saved-top"><span className={`review-status ${registration.status === "approved" ? "approved_for_offer" : registration.status === "pending_approval" ? "under_review" : "returned_for_correction"}`}>{registration.status === "rejected" ? "Changes requested" : registration.status.replaceAll("_", " ")}</span><span>{registration.academic_year_name} · {registration.semester_name}</span></div>
+          <h4>{registration.programme_name} ({registration.programme_code})</h4><p>{registration.items.map((item) => `${item.course_code} · ${item.course_title}`).join("; ")}</p>
+          <p className="student-period-caption">Rule: {registration.policy_snapshot.name} · {registration.approval_label} · Maximum {registration.policy_snapshot.maximum_credits} credits{registration.review_message ? ` · ${registration.review_message}` : ""}</p>
+          <div className="student-history"><h5>Decision history</h5><ol>{registration.history.map((event) => <li key={event.id}><div><strong>{event.event_label}</strong><small>{event.actor_name} · {event.from_status || "new"} → {event.to_status}{event.message ? ` · ${event.message}` : ""}</small>{Array.isArray(event.details.offerings) && <small>Courses at submission: {(event.details.offerings as Array<{ course_code: string; course_title: string }>).map((course) => `${course.course_code} · ${course.course_title}`).join("; ")}</small>}</div><time>{new Date(event.created_at).toLocaleString()}</time></li>)}</ol></div>
+        </article>)}</div>}
+      </section>
+    </article>)}</div>}
+  </section>;
+}
+
+function ClassListWorkspace({ access }: { access: string }) {
+  const [classLists, setClassLists] = useState<ClassListRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  async function load() {
+    setLoading(true); setError("");
+    try { setClassLists(await api<ClassListRecord[]>("/course-class-lists/", {}, access)); }
+    catch (caught) { setError(caught instanceof Error ? caught.message : "Class lists could not be loaded."); }
+    finally { setLoading(false); }
+  }
+
+  useEffect(() => { void load(); }, [access]);
+
+  function exportReport() {
+    const quote = (value: string | number) => `"${String(value).replaceAll('"', '""')}"`;
+    const rows = [["Academic year", "Semester", "Offering", "Course code", "Course title", "Student", "Student email", "Programme"]];
+    classLists.forEach((list) => list.students.forEach((student) => rows.push([
+      list.academic_year_name, list.semester_name, list.offering_code, list.course_code,
+      list.course_title, student.student_name, student.student_email, student.programme_name,
+    ])));
+    const file = new Blob([rows.map((row) => row.map(quote).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(file);
+    const link = document.createElement("a"); link.href = url; link.download = "approved-course-class-lists.csv"; link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  return <section className="calendar-panel" aria-labelledby="class-list-title">
+    <div className="section-heading"><div><p className="eyebrow">Academic operations</p><h2 id="class-list-title">Approved course class lists</h2><p className="subheading">Class lists update from approved registrations. Pending and returned requests are not counted.</p></div><div className="header-actions"><span className="count-pill">{loading ? "Loading…" : `${classLists.length} offerings`}</span><button className="secondary-button" type="button" disabled={loading || classLists.length === 0} onClick={exportReport}>Export CSV report</button><button className="secondary-button" type="button" disabled={loading} onClick={() => void load()}>{loading ? "Refreshing…" : "Refresh class lists"}</button></div></div>
+    {error && <div className="state-panel error" role="alert"><p>{error}</p><button className="secondary-button" type="button" onClick={() => void load()}>Try again</button></div>}
+    {!loading && !error && classLists.length === 0 && <div className="empty-inline">No approved students are listed for the course offerings in your scope.</div>}
+    {!loading && !error && <div className="student-enrolment-list">{classLists.map((list) => <article className="student-enrolment-card" key={list.offering_id}>
+      <div className="saved-top"><span>{list.academic_year_name} · {list.semester_name}</span><span className="count-pill">{list.enrollment_count} {list.enrollment_count === 1 ? "student" : "students"}</span></div>
+      <h3>{list.course_code} · {list.course_title}</h3><p className="student-period-caption">Offering {list.offering_code}</p>
+      {list.students.length === 0 ? <p className="history-empty">No approved students.</p> : <div className="table-wrap"><table><thead><tr><th>Student</th><th>Email</th><th>Programme</th></tr></thead><tbody>{list.students.map((student) => <tr key={student.student_id}><td>{student.student_name}</td><td>{student.student_email}</td><td>{student.programme_name}</td></tr>)}</tbody></table></div>}
+    </article>)}</div>}
+  </section>;
+}
+
+function TimetableWorkspace({ access, canManage }: { access: string; canManage: boolean }) {
+  const [sessions, setSessions] = useState<TimetableSessionOption[]>([]);
+  const [offerings, setOfferings] = useState<CourseOfferingOption[]>([]);
+  const [groups, setGroups] = useState<ClassGroupOption[]>([]);
+  const [selectedOffering, setSelectedOffering] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+  async function load() {
+    setLoading(true); setError("");
+    try {
+      const requests: Promise<unknown>[] = [api<{ results: TimetableSessionOption[] }>("/timetable-sessions/", {}, access)];
+      if (canManage) {
+        requests.push(api<{ results: CourseOfferingOption[] }>("/course-offerings/", {}, access));
+        requests.push(api<{ results: ClassGroupOption[] }>("/class-groups/", {}, access));
+      }
+      const [sessionRows, offeringRows, groupRows] = await Promise.all(requests) as [
+        { results: TimetableSessionOption[] }, { results: CourseOfferingOption[] } | undefined, { results: ClassGroupOption[] } | undefined,
+      ];
+      setSessions(sessionRows.results);
+      setOfferings(offeringRows?.results ?? []);
+      setGroups(groupRows?.results ?? []);
+    } catch (caught) { setError(caught instanceof Error ? caught.message : "The timetable could not be loaded."); }
+    finally { setLoading(false); }
+  }
+
+  useEffect(() => { void load(); }, [access, canManage]);
+
+  async function createSession(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    setSaving(true); setError(""); setNotice("");
+    try {
+      await api<TimetableSessionOption>("/timetable-sessions/", {
+        method: "POST",
+        body: JSON.stringify({
+          offering: data.get("offering"), class_group: data.get("class_group") || null,
+          activity_type: data.get("activity_type"), day_of_week: Number(data.get("day_of_week")),
+          starts_at: data.get("starts_at"), ends_at: data.get("ends_at"), venue: data.get("venue"),
+        }),
+      }, access);
+      form.reset(); setSelectedOffering("");
+      await load(); setNotice("Timetable session saved and recorded.");
+    } catch (caught) { setError(caught instanceof Error ? caught.message : "The timetable session could not be saved."); }
+    finally { setSaving(false); }
+  }
+
+  async function setSessionCancelled(session: TimetableSessionOption, cancelled: boolean) {
+    setSaving(true); setError(""); setNotice("");
+    try {
+      await api<TimetableSessionOption>(`/timetable-sessions/${session.id}/${cancelled ? "cancel" : "restore"}/`, { method: "POST", body: JSON.stringify({}) }, access);
+      await load(); setNotice(cancelled ? "Session cancelled; it remains visible in history." : "Session restored to the timetable.");
+    } catch (caught) { setError(caught instanceof Error ? caught.message : "The timetable session could not be updated."); }
+    finally { setSaving(false); }
+  }
+
+  const groupsForOffering = groups.filter((group) => group.offering === selectedOffering);
+  return <section className="calendar-panel" aria-labelledby="timetable-title">
+    <div className="section-heading"><div><p className="eyebrow">Academic operations</p><h2 id="timetable-title">Weekly timetable</h2><p className="subheading">Recurring course sessions by weekday. Cancelled entries remain visible and can be restored.</p></div><button className="secondary-button" type="button" disabled={loading} onClick={() => void load()}>{loading ? "Refreshing…" : "Refresh timetable"}</button></div>
+    {error && <div className="state-panel error" role="alert"><p>{error}</p></div>}
+    {notice && <p className="message success" role="status">{notice}</p>}
+    {loading ? <div className="state-panel" role="status" aria-busy="true">Loading timetable…</div> : sessions.length === 0 ? <div className="empty-inline">No timetable sessions are visible in your role scope.</div> : <div className="timetable-week">{weekdays.map((day, dayIndex) => {
+      const daySessions = sessions.filter((session) => session.day_of_week === dayIndex).sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+      if (daySessions.length === 0) return null;
+      return <section className="timetable-day" key={day}><h3>{day}</h3>{daySessions.map((session) => <article className={`timetable-session${session.is_cancelled ? " cancelled" : ""}`} key={session.id}>
+        <div className="timetable-time"><strong>{session.starts_at.slice(0, 5)}–{session.ends_at.slice(0, 5)}</strong><span>{session.activity_label}</span></div>
+        <div className="timetable-detail"><strong>{session.course_code} · {session.course_title}</strong><span>{session.academic_year_name} · {session.semester_name} · {session.offering_code}</span><small>{session.venue || "Venue not set"}{session.class_group_code ? ` · Group ${session.class_group_code}` : " · All groups"}</small></div>
+        {session.is_cancelled && <span className="timetable-cancelled">Cancelled</span>}
+        {canManage && <button className="secondary-button" type="button" disabled={saving} onClick={() => void setSessionCancelled(session, !session.is_cancelled)}>{session.is_cancelled ? "Restore" : "Cancel session"}</button>}
+      </article>)}</section>;
+    })}</div>}
+    {canManage && <form className="form-stack calendar-form timetable-form" onSubmit={createSession}>
+      <h3>Add a recurring session</h3>
+      <p className="student-data-note">Times are local institutional time and repeat weekly during the offering semester. Room conflicts and overlapping sessions for the same course/group are blocked.</p>
+      <label>Course offering<select name="offering" value={selectedOffering} onChange={(event) => setSelectedOffering(event.target.value)} required><option value="">Choose offering</option>{offerings.map((offering) => <option value={offering.id} key={offering.id}>{offering.offering_code} · {offering.course_code} · {offering.semester_name}</option>)}</select></label>
+      <label>Class group <span className="optional">Optional — blank applies to all groups</span><select name="class_group" disabled={!selectedOffering || groupsForOffering.length === 0}><option value="">All groups / no group</option>{groupsForOffering.map((group) => <option value={group.id} key={group.id}>{group.code} · {group.name}</option>)}</select></label>
+      <div className="field-row"><label>Activity<select name="activity_type"><option value="lecture">Lecture</option><option value="tutorial">Tutorial</option><option value="practical">Practical</option><option value="lab">Laboratory</option><option value="other">Other</option></select></label><label>Weekday<select name="day_of_week" required>{weekdays.map((day, index) => <option value={index} key={day}>{day}</option>)}</select></label></div>
+      <div className="field-row"><label>Starts at<input name="starts_at" type="time" required /></label><label>Ends at<input name="ends_at" type="time" required /></label></div>
+      <label>Venue <span className="optional">Optional</span><input name="venue" maxLength={120} placeholder="Room or location" /></label>
+      <button type="submit" className="primary-button" disabled={saving || offerings.length === 0}>{saving ? "Saving…" : "Save timetable session"}<span>→</span></button>
+    </form>}
+  </section>;
+}
+
+function RegistrationApprovalWorkspace({ access }: { access: string }) {
+  const [queue, setQueue] = useState<CourseRegistrationRecord[]>([]);
+  const [messages, setMessages] = useState<Record<string, string>>({});
+  const [loading, setLoading] = useState(true);
+  const [savingId, setSavingId] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  async function load() {
+    setLoading(true); setError("");
+    try {
+      setQueue(await api<CourseRegistrationRecord[]>("/registration-approval-queue/", {}, access));
+    } catch (caught) { setError(caught instanceof Error ? caught.message : "Registration approvals could not be loaded."); }
+    finally { setLoading(false); }
+  }
+  useEffect(() => { void load(); }, [access]);
+
+  async function decide(registration: CourseRegistrationRecord, decision: "approve" | "reject") {
+    const message = messages[registration.id]?.trim() ?? "";
+    if (decision === "reject" && !message) { setError("Add a message explaining what the student needs to correct."); return; }
+    setSavingId(registration.id); setError(""); setNotice("");
+    try {
+      const result = await api<CourseRegistrationRecord>(`/student-course-registrations/${registration.id}/${decision}/`, {
+        method: "POST", body: JSON.stringify({ message }),
+      }, access);
+      setQueue((current) => current.filter((item) => item.id !== result.id));
+      setNotice(decision === "approve" ? "Course registration approved." : "Registration returned to the student with your message.");
+    } catch (caught) { setError(caught instanceof Error ? caught.message : "The registration decision could not be saved."); }
+    finally { setSavingId(""); }
+  }
+
+  return <section className="student-workspace" aria-labelledby="registration-approvals-title">
+    <div className="section-heading"><div><p className="eyebrow">Academic operations</p><h2 id="registration-approvals-title">Course registration approvals</h2><p className="subheading">Review requests routed to your active HOD, Dean or Registrar authority.</p></div><button className="secondary-button" type="button" onClick={() => void load()} disabled={loading}>{loading ? "Refreshing…" : "Refresh queue"}</button></div>
+    {error && <div className="state-panel error" role="alert"><p>{error}</p></div>}
+    {notice && <p className="message success" role="status">{notice}</p>}
+    {loading ? <div className="state-panel" role="status" aria-busy="true">Loading registration approvals…</div> : queue.length === 0 ? <div className="empty-card"><h3>No registrations awaiting your decision</h3><p>New requests appear here when their configured approval path matches your role and scope.</p></div> : <div className="student-enrolment-list">{queue.map((registration) => <article className="student-enrolment-card" key={registration.id}>
+      <div className="saved-top"><span className="review-status under_review">Pending approval</span><span>{registration.academic_year_name} · {registration.semester_name}</span></div>
+      <h4>{registration.student_name}</h4><p>{registration.student_email} · {registration.programme_name} ({registration.programme_code})</p>
+      <p>{registration.items.map((item) => `${item.course_code} · ${item.course_title}`).join("; ")}</p>
+      <p className="student-period-caption">Submitted {new Date(registration.submitted_at).toLocaleString()} · {registration.approval_label}</p>
+      <label>Decision message <span className="optional">Required when requesting changes</span><textarea value={messages[registration.id] ?? ""} onChange={(event) => setMessages((current) => ({ ...current, [registration.id]: event.target.value }))} rows={2} /></label>
+      <div className="review-actions"><button className="primary-button" type="button" disabled={savingId === registration.id} onClick={() => void decide(registration, "approve")}>{savingId === registration.id ? "Saving…" : "Approve registration"}</button><button className="secondary-button" type="button" disabled={savingId === registration.id || !messages[registration.id]?.trim()} onClick={() => void decide(registration, "reject")}>Request changes</button></div>
     </article>)}</div>}
   </section>;
 }
@@ -1121,6 +1380,296 @@ function CourseOfferingWorkspace({ access, canManage }: { access: string; canMan
   </section>;
 }
 
+function LearningSpaceWorkspace({ access, canManage, canViewMembers }: { access: string; canManage: boolean; canViewMembers: boolean }) {
+  const [spaces, setSpaces] = useState<LearningSpaceOption[]>([]);
+  const [offerings, setOfferings] = useState<CourseOfferingOption[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [membership, setMembership] = useState<LearningSpaceMembership | null>(null);
+  const [membershipSpace, setMembershipSpace] = useState("");
+  const [checkingSpace, setCheckingSpace] = useState("");
+
+  async function load() {
+    setLoading(true); setError("");
+    try {
+      const requests: Promise<unknown>[] = [api<{ results: LearningSpaceOption[] }>("/learning-spaces/", {}, access)];
+      if (canManage) requests.push(api<{ results: CourseOfferingOption[] }>("/course-offerings/", {}, access));
+      const [spaceRows, offeringRows] = await Promise.all(requests) as [{ results: LearningSpaceOption[] }, { results: CourseOfferingOption[] } | undefined];
+      setSpaces(spaceRows.results); setOfferings(offeringRows?.results ?? []);
+    } catch (caught) { setError(caught instanceof Error ? caught.message : "Learning spaces could not be loaded."); }
+    finally { setLoading(false); }
+  }
+  useEffect(() => { void load(); }, [access, canManage]);
+
+  const availableOfferings = offerings.filter((item) => item.status !== "closed" && !spaces.some((space) => space.offering === item.id));
+  async function createSpace(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); const form = event.currentTarget; const data = new FormData(form);
+    setSaving(true); setError(""); setNotice("");
+    try {
+      await api<LearningSpaceOption>("/learning-spaces/", { method: "POST", body: JSON.stringify({ offering: data.get("offering"), title: data.get("title"), description: data.get("description") }) }, access);
+      form.reset(); await load(); setNotice("Learning space created and linked to its course offering.");
+    } catch (caught) { setError(caught instanceof Error ? caught.message : "The learning space could not be created."); }
+    finally { setSaving(false); }
+  }
+
+  async function checkMembership(space: LearningSpaceOption) {
+    setCheckingSpace(space.id); setError("");
+    try {
+      const current = await api<LearningSpaceMembership>(`/learning-spaces/${space.id}/members/`, {}, access);
+      setMembership(current); setMembershipSpace(space.id);
+    } catch (caught) { setError(caught instanceof Error ? caught.message : "Membership status could not be loaded."); }
+    finally { setCheckingSpace(""); }
+  }
+
+  return <section className="calendar-panel" aria-labelledby="learning-spaces-title">
+    <div className="section-heading"><div><p className="eyebrow">Teaching and learning</p><h2 id="learning-spaces-title">{canManage ? "Learning spaces" : "My learning spaces"}</h2><p className="subheading">{canManage ? "Create one LMS space for each semester course offering. Current members come from approved registrations and active lecturer assignments." : "Your spaces follow your approved course registrations or current lecturer assignments."}</p></div><button type="button" className="secondary-button" disabled={loading} onClick={() => void load()}>{loading ? "Refreshing…" : "Refresh spaces"}</button></div>
+    {error && <div className="state-panel error" role="alert"><p>{error}</p></div>}{notice && <p className="message success" role="status">{notice}</p>}
+    {loading ? <div className="state-panel" role="status" aria-busy="true">Loading learning spaces…</div> : <div className="calendar-grid">
+      <div className="calendar-record-list">
+        {spaces.length === 0 ? <div className="empty-inline">No learning spaces have been created yet.</div> : spaces.map((space) => <article className="calendar-record" key={space.id}>
+          <div><strong>{space.title}</strong><span>{space.course_code} · {space.course_title}</span><span>{space.academic_year_name} · {space.semester_name} · {space.offering_code}</span>{space.description && <p>{space.description}</p>}</div>
+          <span className={`status-pill ${space.status}`}>{space.status}</span>
+          <button type="button" className="secondary-button" disabled={checkingSpace === space.id} onClick={() => void checkMembership(space)}>{checkingSpace === space.id ? "Checking…" : canViewMembers ? "View members" : "Check my access"}</button>
+          {membershipSpace === space.id && membership && <div className="calendar-record-actions" aria-live="polite"><strong>Membership: {membership.synchronization_status === "in_sync" ? "In sync" : membership.synchronization_status}</strong><span>Live from SMS · checked {new Date(membership.checked_at).toLocaleString()}</span>{canViewMembers && <span>{membership.student_count} student{membership.student_count === 1 ? "" : "s"} · {membership.lecturer_count} lecturer{membership.lecturer_count === 1 ? "" : "s"}</span>}<ul>{membership.members.map((member) => <li key={`${member.role}-${member.source_id}`}><strong>{member.role === "student" ? "Student" : "Lecturer"} · {member.name}</strong> · {member.source === "approved_registration" ? "Approved registration" : "Active lecturer assignment"}</li>)}</ul></div>}
+        </article>)}
+      </div>
+      {canManage && <form className="form-stack calendar-form" onSubmit={createSpace}>
+        <h3>Create learning space</h3>
+        {availableOfferings.length === 0 ? <div className="empty-inline">Create a course offering first. Each offering can have one learning space; closed offerings are not eligible.</div> : <>
+          <label>Course offering<select name="offering" required defaultValue=""><option value="" disabled>Choose an offering</option>{availableOfferings.map((item) => <option key={item.id} value={item.id}>{item.offering_code} · {item.course_code} · {item.semester_name} ({item.status})</option>)}</select></label>
+          <label>Space title <span className="optional">Optional</span><input name="title" maxLength={160} placeholder="Defaults to the course name" /></label>
+          <label>Description <span className="optional">Optional</span><textarea name="description" rows={4} placeholder="A short overview for this course space" /></label>
+          <button type="submit" className="primary-button" disabled={saving}>{saving ? "Creating…" : "Create learning space"}<span>→</span></button>
+        </>}
+      </form>}
+    </div>}
+  </section>;
+}
+
+function RegistrationRuleWorkspace({ access, canManage }: { access: string; canManage: boolean }) {
+  const [rules, setRules] = useState<RegistrationRuleOption[]>([]);
+  const [institutions, setInstitutions] = useState<InstitutionOption[]>([]);
+  const [programmes, setProgrammes] = useState<ProgrammeOption[]>([]);
+  const [departments, setDepartments] = useState<DepartmentOption[]>([]);
+  const [semesters, setSemesters] = useState<SemesterOption[]>([]);
+  const [academicYears, setAcademicYears] = useState<AcademicYearOption[]>([]);
+  const [editingRule, setEditingRule] = useState<RegistrationRuleOption | null>(null);
+  const [institutionId, setInstitutionId] = useState("");
+  const [programmeId, setProgrammeId] = useState("");
+  const [semesterId, setSemesterId] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  async function load() {
+    setLoading(true); setError("");
+    try {
+      const [ruleRows, institutionRows, programmeRows, departmentRows, semesterRows, yearRows] = await Promise.all([
+        api<{ results: RegistrationRuleOption[] }>("/registration-rules/", {}, access),
+        api<{ results: InstitutionOption[] }>("/institutions/", {}, access),
+        api<{ results: ProgrammeOption[] }>("/programmes/", {}, access),
+        api<{ results: DepartmentOption[] }>("/departments/", {}, access),
+        api<{ results: SemesterOption[] }>("/semesters/", {}, access),
+        api<{ results: AcademicYearOption[] }>("/academic-years/", {}, access),
+      ]);
+      setRules(ruleRows.results); setInstitutions(institutionRows.results); setProgrammes(programmeRows.results); setDepartments(departmentRows.results); setSemesters(semesterRows.results);
+      setAcademicYears(yearRows.results);
+      setInstitutionId((current) => current || institutionRows.results.find((item) => item.is_active)?.id || "");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Registration rules could not be loaded.");
+    } finally { setLoading(false); }
+  }
+
+  useEffect(() => { void load(); }, [access]);
+
+  async function saveRule(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    setSaving(true); setError(""); setNotice("");
+    try {
+      await api<RegistrationRuleOption>(editingRule ? `/registration-rules/${editingRule.id}/` : "/registration-rules/", {
+        method: editingRule ? "PATCH" : "POST",
+        body: JSON.stringify({
+          institution: institutionId,
+          programme: programmeId || null,
+          semester: semesterId || null,
+          name: data.get("name"),
+          opens_on: data.get("opens_on") || null,
+          closes_on: data.get("closes_on") || null,
+          maximum_credits: data.get("maximum_credits"),
+          require_prerequisites: data.get("require_prerequisites") === "on",
+          require_prior_passes: data.get("require_prior_passes") === "on",
+          require_financial_clearance: data.get("require_financial_clearance") === "on",
+          approval_mode: data.get("approval_mode"),
+          is_active: data.get("is_active") === "on",
+        }),
+      }, access);
+      await load();
+      form.reset();
+      setProgrammeId("");
+      setSemesterId("");
+      setNotice(editingRule ? "Registration rule updated and recorded." : "Registration rule saved and recorded.");
+      setEditingRule(null);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "The registration rule could not be saved.");
+    } finally { setSaving(false); }
+  }
+
+  async function toggleRule(rule: RegistrationRuleOption) {
+    setSaving(true); setError(""); setNotice("");
+    try {
+      await api<RegistrationRuleOption>(`/registration-rules/${rule.id}/`, { method: "PATCH", body: JSON.stringify({ is_active: !rule.is_active }) }, access);
+      await load();
+      setNotice(`Registration rule ${rule.is_active ? "deactivated" : "activated"}.`);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "The registration rule could not be changed.");
+    } finally { setSaving(false); }
+  }
+
+  const visibleProgrammes = programmes.filter((programme) => departments.find((department) => department.id === programme.department)?.institution === institutionId);
+  const visibleYearIds = new Set(academicYears.filter((year) => year.institution === institutionId).map((year) => year.id));
+  const visibleSemesters = semesters.filter((semester) => visibleYearIds.has(semester.academic_year));
+
+  return <section className="calendar-panel" aria-labelledby="registration-rules-title">
+    <div className="section-heading"><div><p className="eyebrow">Academic operations</p><h2 id="registration-rules-title">Course registration rules</h2><p className="subheading">Configure institution, programme or semester-specific registration windows and approval policy assumptions.</p></div><span className="count-pill">{loading ? "Loading…" : `${rules.length} rules`}</span></div>
+    <div className="empty-inline" role="note">These settings are configurable MVP assumptions pending TTU policy confirmation. Registration eligibility and student course submission are handled in later workflow slices.</div>
+    {error && <div className="state-panel error" role="alert"><p>{error}</p></div>}
+    {notice && <p className="message success" role="status">{notice}</p>}
+    {!canManage && <div className="empty-inline" role="status">Registration rules are read-only for your current scope.</div>}
+    {loading ? <div className="state-panel" role="status" aria-busy="true">Loading registration rules…</div> : <div className="calendar-grid">
+      <div className="calendar-record-list">
+        {rules.length === 0 ? <div className="empty-inline">No course registration rules have been configured yet.</div> : rules.map((rule) => <article className="calendar-record" key={rule.id}>
+          <div><strong>{rule.name}</strong><span>{rule.institution_name}{rule.programme_code ? ` · ${rule.programme_code}` : " · Institution-wide"}{rule.semester_name ? ` · ${rule.academic_year_name} / ${rule.semester_name}` : ""}</span><span>{rule.opens_on ?? "No opening date"} to {rule.closes_on ?? "No closing date"} · Maximum {rule.maximum_credits} credits · {rule.approval_mode}</span><span>Prerequisites: {rule.require_prerequisites ? "required" : "not required"} · Prior passes: {rule.require_prior_passes ? "required" : "not required"} · Financial clearance: {rule.require_financial_clearance ? "required" : "not required"}</span></div>
+          <span className={`status-pill ${rule.is_active ? "open" : "closed"}`}>{rule.is_active ? "Active" : "Inactive"}</span>
+          {canManage && <button type="button" className="secondary-button" disabled={saving} onClick={() => { setEditingRule(rule); setInstitutionId(rule.institution); setProgrammeId(rule.programme ?? ""); setSemesterId(rule.semester ?? ""); setNotice(""); setError(""); }}>{"Edit"}</button>}
+          {canManage && <button type="button" className="secondary-button" disabled={saving} onClick={() => void toggleRule(rule)}>{rule.is_active ? "Deactivate" : "Activate"}</button>}
+        </article>)}
+      </div>
+      {canManage && <form key={editingRule?.id ?? "new-rule"} className="form-stack calendar-form" onSubmit={saveRule}>
+        <h3>{editingRule ? "Edit registration rule" : "Create registration rule"}</h3>
+        <label>Institution<select value={institutionId} onChange={(event) => { setInstitutionId(event.target.value); setProgrammeId(""); setSemesterId(""); }} required><option value="">Choose institution</option>{institutions.map((institution) => <option value={institution.id} key={institution.id}>{institution.name}</option>)}</select></label>
+        <label>Rule name<input name="name" maxLength={160} placeholder="For example, 2026 Semester 1 default" defaultValue={editingRule?.name ?? ""} required /></label>
+        <label>Programme <span className="optional">Optional</span><select value={programmeId} onChange={(event) => setProgrammeId(event.target.value)}><option value="">Institution-wide</option>{visibleProgrammes.map((programme) => <option value={programme.id} key={programme.id}>{programme.code} · {programme.name}</option>)}</select></label>
+        <label>Semester <span className="optional">Optional</span><select value={semesterId} onChange={(event) => setSemesterId(event.target.value)}><option value="">All applicable semesters</option>{visibleSemesters.map((semester) => <option value={semester.id} key={semester.id}>{academicYears.find((year) => year.id === semester.academic_year)?.name ?? "Academic year"} · {semester.name}</option>)}</select></label>
+        <div className="field-row"><label>Opens on <span className="optional">Optional</span><input name="opens_on" type="date" defaultValue={editingRule?.opens_on ?? ""} /></label><label>Closes on <span className="optional">Optional</span><input name="closes_on" type="date" defaultValue={editingRule?.closes_on ?? ""} /></label></div>
+        <label>Maximum credits<input name="maximum_credits" type="number" min="0" max="999" step="0.01" defaultValue={editingRule?.maximum_credits ?? "24"} required /></label>
+        <label>Approval path<select name="approval_mode" defaultValue={editingRule?.approval_mode ?? "hod"}><option value="automatic">Automatic approval</option><option value="hod">HOD approval</option><option value="dean">Dean approval</option><option value="registrar">Registrar approval</option></select></label>
+        <label className="identifier-active-toggle"><input name="require_prerequisites" type="checkbox" defaultChecked={editingRule?.require_prerequisites ?? true} /> Require prerequisites</label>
+        <label className="identifier-active-toggle"><input name="require_prior_passes" type="checkbox" defaultChecked={editingRule?.require_prior_passes ?? true} /> Require prior passes</label>
+        <label className="identifier-active-toggle"><input name="require_financial_clearance" type="checkbox" defaultChecked={editingRule?.require_financial_clearance ?? false} /> Require financial clearance</label>
+        <label className="identifier-active-toggle"><input name="is_active" type="checkbox" defaultChecked={editingRule?.is_active ?? true} /> Active rule</label>
+        <button type="submit" className="primary-button" disabled={saving || !institutionId}>{saving ? "Saving…" : editingRule ? "Update registration rule" : "Save registration rule"}<span>→</span></button>
+        {editingRule && <button type="button" className="secondary-button" onClick={() => { setEditingRule(null); setProgrammeId(""); setSemesterId(""); }}>Cancel edit</button>}
+      </form>}
+    </div>}
+  </section>;
+}
+
+function LecturerAssignmentWorkspace({ access, canManage }: { access: string; canManage: boolean }) {
+  const [assignments, setAssignments] = useState<LecturerAssignmentOption[]>([]);
+  const [offerings, setOfferings] = useState<CourseOfferingOption[]>([]);
+  const [lecturers, setLecturers] = useState<AccountOption[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  async function load() {
+    setLoading(true); setError("");
+    try {
+      const requests: Promise<unknown>[] = [
+        api<{ results: LecturerAssignmentOption[] }>("/lecturer-assignments/", {}, access),
+      ];
+      if (canManage) {
+        requests.push(api<{ results: CourseOfferingOption[] }>("/course-offerings/", {}, access));
+        requests.push(api<{ results: AccountOption[] }>("/lecturer-accounts/", {}, access));
+      }
+      const [assignmentRows, offeringRows, lecturerRows] = await Promise.all(requests) as [
+        { results: LecturerAssignmentOption[] },
+        { results: CourseOfferingOption[] } | undefined,
+        { results: AccountOption[] } | undefined,
+      ];
+      setAssignments(assignmentRows.results);
+      setOfferings(offeringRows?.results ?? []);
+      setLecturers(lecturerRows?.results ?? []);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Lecturer assignments could not be loaded.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => { void load(); }, [access, canManage]);
+
+  async function createAssignment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    setSaving(true); setError(""); setNotice("");
+    try {
+      await api<LecturerAssignmentOption>("/lecturer-assignments/", {
+        method: "POST",
+        body: JSON.stringify({
+          offering: data.get("offering"),
+          lecturer: data.get("lecturer"),
+          is_primary: data.get("is_primary") === "on",
+          starts_at: data.get("starts_at") || null,
+          ends_at: data.get("ends_at") || null,
+        }),
+      }, access);
+      await load();
+      form.reset();
+      setNotice("Lecturer assignment saved and recorded.");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "The lecturer assignment could not be saved.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function endAssignment(assignment: LecturerAssignmentOption) {
+    setSaving(true); setError(""); setNotice("");
+    try {
+      await api<LecturerAssignmentOption>(`/lecturer-assignments/${assignment.id}/`, {
+        method: "PATCH",
+        body: JSON.stringify({ ends_at: new Date().toISOString().slice(0, 10) }),
+      }, access);
+      await load();
+      setNotice(`Assignment for ${assignment.lecturer_name} was ended.`);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "The assignment could not be ended.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return <section className="calendar-panel" aria-labelledby="lecturer-assignment-title">
+    <div className="section-heading"><div><p className="eyebrow">Academic operations</p><h2 id="lecturer-assignment-title">Lecturer assignments</h2><p className="subheading">Assign lecturers to semester course offerings and review effective teaching access.</p></div><span className="count-pill">{loading ? "Loading…" : `${assignments.length} assignments`}</span></div>
+    {error && <div className="state-panel error" role="alert"><p>{error}</p></div>}
+    {notice && <p className="message success" role="status">{notice}</p>}
+    {loading ? <div className="state-panel" role="status" aria-busy="true">Loading lecturer assignments…</div> : <div className="calendar-grid">
+      <div className="calendar-record-list">
+        {assignments.length === 0 ? <div className="empty-inline">{canManage ? "No lecturer assignments have been created yet." : "No course offerings are assigned to you yet."}</div> : assignments.map((assignment) => <article className="calendar-record" key={assignment.id}>
+          <div><strong>{assignment.course_code} — {assignment.course_title}</strong><span>{assignment.offering_code} · {assignment.semester_name}</span><span>{assignment.lecturer_name} · {assignment.lecturer_email}</span><span>{assignment.is_primary ? "Primary lecturer" : "Additional lecturer"}{assignment.ends_at ? ` · Ended ${assignment.ends_at}` : " · Active"}</span></div>
+          {canManage && !assignment.ends_at && <button type="button" className="secondary-button" disabled={saving} onClick={() => void endAssignment(assignment)}>End assignment</button>}
+        </article>)}
+      </div>
+      {canManage && <form className="form-stack calendar-form" onSubmit={createAssignment}>
+        <h3>Assign a lecturer</h3>
+        <label>Course offering<select name="offering" required><option value="">Choose offering</option>{offerings.map((offering) => <option value={offering.id} key={offering.id}>{offering.offering_code} · {offering.course_code} · {offering.semester_name}</option>)}</select></label>
+        <label>Lecturer<select name="lecturer" required><option value="">Choose lecturer</option>{lecturers.map((lecturer) => <option value={lecturer.id} key={lecturer.id}>{lecturer.first_name} {lecturer.last_name} · {lecturer.email}</option>)}</select></label>
+        <label className="identifier-active-toggle"><input name="is_primary" type="checkbox" defaultChecked /> Primary lecturer</label>
+        <div className="field-row"><label>Start date <span className="optional">Optional</span><input name="starts_at" type="date" /></label><label>End date <span className="optional">Optional</span><input name="ends_at" type="date" /></label></div>
+        <button type="submit" className="primary-button" disabled={saving || lecturers.length === 0 || offerings.length === 0}>{saving ? "Saving…" : "Save assignment"}<span>→</span></button>
+      </form>}
+    </div>}
+  </section>;
+}
+
 type CalendarKind = "tracks" | "years" | "semesters" | "events";
 const calendarLabels: Record<CalendarKind, string> = { tracks: "Calendar tracks", years: "Academic years", semesters: "Semesters", events: "Calendar events" };
 const calendarEndpoints: Record<CalendarKind, string> = { tracks: "/calendar-tracks/", years: "/academic-years/", semesters: "/semesters/", events: "/calendar-events/" };
@@ -1355,7 +1904,7 @@ export function App() {
   const [editingApplication, setEditingApplication] = useState<Application | null>(null);
   const [activeDocumentApplication, setActiveDocumentApplication] = useState<string | null>(null);
   const [activeHistoryApplication, setActiveHistoryApplication] = useState<string | null>(null);
-  const [workspaceMode, setWorkspaceMode] = useState<"applicant" | "review" | "student" | "student-records" | "roles" | "structure" | "calendar" | "curricula" | "offerings" | "audit">("applicant");
+  const [workspaceMode, setWorkspaceMode] = useState<"applicant" | "review" | "student" | "student-records" | "registration-approvals" | "class-lists" | "timetable" | "roles" | "structure" | "calendar" | "curricula" | "offerings" | "lecturers" | "registration-rules" | "learning-spaces" | "audit">("applicant");
 
   const selected = cohorts.find((cohort) => cohort.id === selectedCohort);
   const programmeNames = useMemo(() => [...new Set(cohorts.map((cohort) => cohort.programme_name))], [cohorts]);
@@ -1514,11 +2063,22 @@ export function App() {
   const reviewMode = Boolean(token && (currentUser?.can_review_admissions || currentUser?.can_onboard_students) && workspaceMode === "review");
   const studentMode = Boolean(token && currentUser?.can_access_student_workspace && workspaceMode === "student");
   const studentRecordsMode = Boolean(token && currentUser?.can_manage_institution_structure && workspaceMode === "student-records");
+  const canReviewRegistrations = Boolean(currentUser?.role_assignments.some((assignment) => ["registrar", "dean", "hod"].includes(assignment.role)));
+  const registrationApprovalsMode = Boolean(token && canReviewRegistrations && workspaceMode === "registration-approvals");
+  const canViewClassLists = Boolean(currentUser?.role_assignments.some((assignment) => ["platform_admin", "registrar", "academic_affairs", "dean", "hod", "lecturer"].includes(assignment.role)));
+  const classListsMode = Boolean(token && canViewClassLists && workspaceMode === "class-lists");
+  const canViewTimetable = Boolean(currentUser?.role_assignments.some((assignment) => ["platform_admin", "registrar", "academic_affairs", "dean", "hod", "lecturer", "student"].includes(assignment.role)));
+  const timetableMode = Boolean(token && canViewTimetable && workspaceMode === "timetable");
   const roleAdminMode = Boolean(token && currentUser?.can_manage_role_assignments && workspaceMode === "roles");
   const structureMode = Boolean(token && currentUser?.can_view_institution_structure && workspaceMode === "structure");
   const calendarMode = Boolean(token && currentUser?.can_view_institution_structure && workspaceMode === "calendar");
   const curriculaMode = Boolean(token && currentUser?.can_view_institution_structure && workspaceMode === "curricula");
   const offeringsMode = Boolean(token && currentUser?.can_view_institution_structure && workspaceMode === "offerings");
+  const lecturersMode = Boolean(token && (currentUser?.can_access_assigned_courses || currentUser?.can_manage_lecturer_assignments) && workspaceMode === "lecturers");
+  const registrationRulesMode = Boolean(token && currentUser?.can_manage_institution_structure && workspaceMode === "registration-rules");
+  const canAccessLearningSpaces = Boolean(currentUser?.can_view_institution_structure || currentUser?.can_access_student_workspace || currentUser?.can_access_assigned_courses);
+  const canViewLearningSpaceMembers = Boolean(currentUser?.can_manage_institution_structure || currentUser?.role_assignments.some((assignment) => ["platform_admin", "registrar", "academic_affairs", "dean", "hod"].includes(assignment.role)));
+  const learningSpacesMode = Boolean(token && canAccessLearningSpaces && workspaceMode === "learning-spaces");
   const canViewAuditEvents = Boolean(currentUser?.can_view_audit_events || currentUser?.role_assignments.some((assignment) => ["platform_admin", "registrar", "academic_affairs"].includes(assignment.role)));
   const auditMode = Boolean(token && canViewAuditEvents && workspaceMode === "audit");
   const workspaceModes = [
@@ -1526,14 +2086,20 @@ export function App() {
     ...(currentUser?.can_review_admissions || currentUser?.can_onboard_students ? [{ id: "review" as const, label: "Admissions and onboarding" }] : []),
     ...(currentUser?.can_access_student_workspace ? [{ id: "student" as const, label: "Student record" }] : []),
     ...(currentUser?.can_manage_institution_structure ? [{ id: "student-records" as const, label: "Student histories" }] : []),
+    ...(canReviewRegistrations ? [{ id: "registration-approvals" as const, label: "Registration approvals" }] : []),
+    ...(canViewClassLists ? [{ id: "class-lists" as const, label: "Class lists" }] : []),
+    ...(canViewTimetable ? [{ id: "timetable" as const, label: "Timetable" }] : []),
     ...(currentUser?.can_manage_role_assignments ? [{ id: "roles" as const, label: "Role assignments" }] : []),
     ...(currentUser?.can_view_institution_structure ? [{ id: "structure" as const, label: "Institution structure" }] : []),
     ...(currentUser?.can_view_institution_structure ? [{ id: "calendar" as const, label: "Academic calendar" }] : []),
     ...(currentUser?.can_view_institution_structure ? [{ id: "curricula" as const, label: "Curricula and cohorts" }] : []),
     ...(currentUser?.can_view_institution_structure ? [{ id: "offerings" as const, label: "Course offerings" }] : []),
+    ...(canAccessLearningSpaces ? [{ id: "learning-spaces" as const, label: currentUser?.can_view_institution_structure ? "Learning spaces" : "My learning spaces" }] : []),
+    ...(currentUser?.can_access_assigned_courses || currentUser?.can_manage_lecturer_assignments ? [{ id: "lecturers" as const, label: "Lecturer assignments" }] : []),
+    ...(currentUser?.can_manage_institution_structure ? [{ id: "registration-rules" as const, label: "Registration rules" }] : []),
     ...(canViewAuditEvents ? [{ id: "audit" as const, label: "Audit events" }] : []),
   ];
-  const implementedRoles = new Set(["platform_admin", "admissions_officer", "registrar", "student"]);
+  const implementedRoles = new Set(["platform_admin", "admissions_officer", "registrar", "dean", "hod", "student", "lecturer"]);
   const rolesWithoutWorkspace = currentUser?.role_assignments.filter((assignment) => !implementedRoles.has(assignment.role)) ?? [];
   const scopeText = (assignment: RoleAssignmentSummary) => [assignment.institution_name, assignment.faculty_name, assignment.department_name].filter(Boolean).join(" · ") || assignment.scope_label;
 
@@ -1549,12 +2115,12 @@ export function App() {
   return <main className="portal-shell">
     <header className="portal-header">
       <a className="brand" href="#home" aria-label="TTU Admissions home"><span className="brand-mark">T</span><span><small>Takoradi Technical University</small><strong>Admissions portal</strong></span></a>
-      <div className="header-actions"><span className="demo-label">{reviewMode ? currentUser?.can_review_admissions ? "Admissions officer access" : "Registrar onboarding access" : studentMode ? "Student access" : studentRecordsMode ? "Registrar student records" : auditMode ? "Audit history access" : roleAdminMode ? "Platform administrator access" : structureMode ? "Institution structure" : calendarMode ? "Academic calendar" : curriculaMode ? "Curriculum administration" : offeringsMode ? "Course offerings" : token && currentUser ? applicant ? "Applicant access" : "Account access" : "Applicant access"}</span>{token && <button className="text-button" onClick={signOut}>Sign out</button>}</div>
+      <div className="header-actions"><span className="demo-label">{reviewMode ? currentUser?.can_review_admissions ? "Admissions officer access" : "Registrar onboarding access" : studentMode ? "Student access" : studentRecordsMode ? "Registrar student records" : registrationApprovalsMode ? "Registration approvals" : classListsMode ? "Approved class lists" : timetableMode ? "Timetable" : learningSpacesMode ? "Learning spaces" : lecturersMode ? "Lecturer course access" : registrationRulesMode ? "Registration policy" : auditMode ? "Audit history access" : roleAdminMode ? "Platform administrator access" : structureMode ? "Institution structure" : calendarMode ? "Academic calendar" : curriculaMode ? "Curriculum administration" : offeringsMode ? "Course offerings" : token && currentUser ? applicant ? "Applicant access" : "Account access" : "Applicant access"}</span>{token && <button className="text-button" onClick={signOut}>Sign out</button>}</div>
     </header>
 
     <section className="hero" id="home">
-      <div className="hero-copy"><p className="eyebrow">{reviewMode ? "Admissions workflow" : studentMode || studentRecordsMode ? "Student services" : auditMode || structureMode ? "Institutional administration" : calendarMode || curriculaMode || offeringsMode ? "Academic administration" : roleAdminMode ? "Identity administration" : "Your next chapter starts here"}</p><h1>{reviewMode ? <>Review applications.<br /><em>Record decisions.</em></> : studentMode ? <>Your programme.<br /><em>Your academic record.</em></> : studentRecordsMode ? <>Student history.<br /><em>Within your scope.</em></> : auditMode ? <>Trace key changes.<br /><em>Within your authority.</em></> : structureMode ? <>Manage the university.<br /><em>Within your scope.</em></> : calendarMode ? <>Plan academic periods.<br /><em>Keep dates aligned.</em></> : curriculaMode ? <>Shape programme paths.<br /><em>Track each cohort.</em></> : offeringsMode ? <>Plan each course run.<br /><em>Manage availability.</em></> : roleAdminMode ? <>Assign roles.<br /><em>Keep access clear.</em></> : <>Find your programme.<br /><em>Start your application.</em></>}</h1><p>{reviewMode ? "Review applications assigned to your institution and keep every outcome traceable." : studentMode ? "View your student profile, programme enrolments and available period history." : studentRecordsMode ? "Review scoped programme enrolments and recorded period standing." : auditMode ? "Search immutable administrative history for the institutions you are authorized to manage." : structureMode ? "Browse institutions, campuses, faculties, departments and programmes available to your account." : calendarMode ? "Maintain calendar tracks, academic years, semester dates and dated institutional events." : curriculaMode ? "Maintain programme curriculum versions, course requirements and linked intake cohorts." : offeringsMode ? "Create semester-specific course offerings and class groups, then control registration availability." : roleAdminMode ? "Manage scoped role assignments for existing accounts." : "Explore available intakes and keep your application details together in one place."}</p></div>
-      <div className="hero-note"><span className="note-icon">↗</span><span>{reviewMode ? "Internal reviewer notes are restricted to assigned admissions officers. Applicant messages are recorded separately." : studentMode ? "Student information is limited to your own institution-scoped profile and academic records." : studentRecordsMode ? "Student enrolment and period-standing records follow your assigned institution, faculty or department scope." : auditMode ? "Audit events are read-only, and the API limits results to your institution-level authority." : structureMode ? currentUser?.can_manage_institution_structure ? "Changes are checked against your assigned institutional scope by the API." : "This view is read-only for your current organizational scope." : calendarMode ? currentUser?.can_manage_institution_structure ? "Academic year and event lifecycle actions are validated and audited by the API." : "Calendar records are limited to the scope assigned to your account." : curriculaMode ? currentUser?.can_manage_institution_structure ? "Curriculum and cohort lifecycle changes are validated and audited by the API." : "Curriculum and cohort records are limited to your assigned scope." : offeringsMode ? currentUser?.can_manage_institution_structure ? "Offering lifecycle, class group limits and availability changes are checked and audited by the API." : "Offerings are read-only for your current organizational scope." : roleAdminMode ? "Role changes are restricted to authorized platform administrators and recorded for audit." : "Applications begin as drafts. Add required supporting documents, then review your details before submission."}</span></div>
+      <div className="hero-copy"><p className="eyebrow">{reviewMode ? "Admissions workflow" : studentMode || studentRecordsMode ? "Student services" : registrationApprovalsMode ? "Academic approvals" : classListsMode ? "Academic reporting" : timetableMode ? "Academic schedule" : learningSpacesMode ? "Teaching and learning" : lecturersMode ? "Teaching operations" : registrationRulesMode ? "Academic policy" : auditMode || structureMode ? "Institutional administration" : calendarMode || curriculaMode || offeringsMode ? "Academic administration" : roleAdminMode ? "Identity administration" : "Your next chapter starts here"}</p><h1>{reviewMode ? <>Review applications.<br /><em>Record decisions.</em></> : studentMode ? <>Your programme.<br /><em>Your academic record.</em></> : studentRecordsMode ? <>Student history.<br /><em>Within your scope.</em></> : registrationApprovalsMode ? <>Review course requests.<br /><em>Record each decision.</em></> : classListsMode ? <>Approved registrations.<br /><em>Live class lists.</em></> : timetableMode ? <>See your weekly plan.<br /><em>Keep sessions aligned.</em></> : learningSpacesMode ? <>Open your course spaces.<br /><em>Stay in sync with SMS.</em></> : lecturersMode ? <>Your assigned courses.<br /><em>Teach with clear scope.</em></> : registrationRulesMode ? <>Set registration policy.<br /><em>Keep rules configurable.</em></> : auditMode ? <>Trace key changes.<br /><em>Within your authority.</em></> : structureMode ? <>Manage the university.<br /><em>Within your scope.</em></> : calendarMode ? <>Plan academic periods.<br /><em>Keep dates aligned.</em></> : curriculaMode ? <>Shape programme paths.<br /><em>Track each cohort.</em></> : offeringsMode ? <>Plan each course run.<br /><em>Manage availability.</em></> : roleAdminMode ? <>Assign roles.<br /><em>Keep access clear.</em></> : <>Find your programme.<br /><em>Start your application.</em></>}</h1><p>{learningSpacesMode ? "Your access follows approved course registrations or active lecturer assignments. Membership is checked live." : timetableMode ? currentUser?.can_manage_institution_structure ? "Set recurring sessions for course offerings, avoid clashes and publish a role-scoped weekly schedule." : "View course sessions for your approved courses or active teaching assignments." : classListsMode ? "Review approved students by course offering, with counts and a downloadable report." : reviewMode ? "Review applications assigned to your institution and keep every outcome traceable." : studentMode ? "View your student profile, programme enrolments and available period history." : studentRecordsMode ? "Review scoped programme enrolments and recorded period standing." : registrationApprovalsMode ? "Decide course registration requests routed to your role and organizational scope." : lecturersMode ? "View semester course offerings assigned to you and distinguish primary and additional teaching responsibilities." : registrationRulesMode ? "Configure registration windows, credit limits, prerequisite checks and approval paths as institutional assumptions." : auditMode ? "Search immutable administrative history for the institutions you are authorized to manage." : structureMode ? "Browse institutions, campuses, faculties, departments and programmes available to your account." : calendarMode ? "Maintain calendar tracks, academic years, semester dates and dated institutional events." : curriculaMode ? "Maintain programme curriculum versions, course requirements and linked intake cohorts." : offeringsMode ? "Create semester-specific course offerings and class groups, then control registration availability." : roleAdminMode ? "Manage scoped role assignments for existing accounts." : "Explore available intakes and keep your application details together in one place."}</p></div>
+      <div className="hero-note"><span className="note-icon">↗</span><span>{reviewMode ? "Internal reviewer notes are restricted to assigned admissions officers. Applicant messages are recorded separately." : studentMode ? "Student information is limited to your own institution-scoped profile and academic records." : studentRecordsMode ? "Student enrolment and period-standing records follow your assigned institution, faculty or department scope." : registrationApprovalsMode ? "Only an HOD, Dean or Registrar with matching authority can decide each request. Student submissions and decisions are kept in history." : timetableMode ? currentUser?.can_manage_institution_structure ? "Weekly sessions use institutional local time. Changes are audited; cancellation keeps the timetable history." : "Your timetable is limited to approved courses or active teaching assignments." : learningSpacesMode ? currentUser?.can_manage_institution_structure ? "Membership is derived live from approved student registrations and active lecturer assignments." : "Only approved students and currently assigned lecturers can access each course space." : lecturersMode ? "Assigned-course access is limited to active lecturer assignments. Institutional assignment changes remain audited." : auditMode ? "Audit events are read-only, and the API limits results to your institution-level authority." : structureMode ? currentUser?.can_manage_institution_structure ? "Changes are checked against your assigned institutional scope by the API." : "This view is read-only for your current organizational scope." : calendarMode ? currentUser?.can_manage_institution_structure ? "Academic year and event lifecycle actions are validated and audited by the API." : "Calendar records are limited to the scope assigned to your account." : curriculaMode ? currentUser?.can_manage_institution_structure ? "Curriculum and cohort lifecycle changes are validated and audited by the API." : "Curriculum and cohort records are limited to your assigned scope." : offeringsMode ? currentUser?.can_manage_institution_structure ? "Offering lifecycle, class group limits and availability changes are checked and audited by the API." : "Offerings are read-only for your current organizational scope." : roleAdminMode ? "Role changes are restricted to authorized platform administrators and recorded for audit." : "Applications begin as drafts. Add required supporting documents, then review your details before submission."}</span></div>
     </section>
 
     {(error || notice) && <div className={`message ${error ? "error" : "success"}`} role={error ? "alert" : "status"} aria-live={error ? "assertive" : "polite"}>{error || notice}<button aria-label="Dismiss message" onClick={() => { setError(""); setNotice(""); }}>×</button></div>}
@@ -1585,7 +2151,7 @@ export function App() {
         </form>
         {mode === "register" && <p className="terms-copy">Your information is used to manage your application. Institutional admissions policies are subject to TTU confirmation.</p>}
       </aside>
-    </div> : reviewMode && token ? <ReviewWorkspace applications={applications} offers={offers} access={token.access} canOnboard={Boolean(currentUser?.can_onboard_students)} canReview={Boolean(currentUser?.can_review_admissions)} reload={reloadApplications} reloadOffers={reloadOffers} /> : studentMode && token ? <StudentWorkspace access={token.access} /> : studentRecordsMode && token ? <StudentRecordsWorkspace access={token.access} /> : auditMode && token ? <AuditWorkspace access={token.access} /> : roleAdminMode && token ? <RoleAssignmentWorkspace access={token.access} canAssignPlatformAdmin={Boolean(currentUser?.can_assign_platform_admin)} /> : structureMode && token ? <InstitutionStructureWorkspace access={token.access} canManage={Boolean(currentUser?.can_manage_institution_structure)} canCreateInstitution={Boolean(currentUser?.can_create_institution)} /> : calendarMode && token ? <AcademicCalendarWorkspace access={token.access} canManage={Boolean(currentUser?.can_manage_institution_structure)} /> : curriculaMode && token ? <CurriculumWorkspace access={token.access} canManage={Boolean(currentUser?.can_manage_institution_structure)} /> : offeringsMode && token ? <CourseOfferingWorkspace access={token.access} canManage={Boolean(currentUser?.can_manage_institution_structure)} /> : applicant ? <div className="workspace-grid">
+    </div> : reviewMode && token ? <ReviewWorkspace applications={applications} offers={offers} access={token.access} canOnboard={Boolean(currentUser?.can_onboard_students)} canReview={Boolean(currentUser?.can_review_admissions)} reload={reloadApplications} reloadOffers={reloadOffers} /> : studentMode && token ? <StudentWorkspace access={token.access} /> : studentRecordsMode && token ? <StudentRecordsWorkspace access={token.access} /> : registrationApprovalsMode && token ? <RegistrationApprovalWorkspace access={token.access} /> : classListsMode && token ? <ClassListWorkspace access={token.access} /> : timetableMode && token ? <TimetableWorkspace access={token.access} canManage={Boolean(currentUser?.can_manage_institution_structure)} /> : learningSpacesMode && token ? <LearningSpaceWorkspace access={token.access} canManage={Boolean(currentUser?.can_manage_institution_structure)} canViewMembers={canViewLearningSpaceMembers} /> : auditMode && token ? <AuditWorkspace access={token.access} /> : roleAdminMode && token ? <RoleAssignmentWorkspace access={token.access} canAssignPlatformAdmin={Boolean(currentUser?.can_assign_platform_admin)} /> : structureMode && token ? <InstitutionStructureWorkspace access={token.access} canManage={Boolean(currentUser?.can_manage_institution_structure)} canCreateInstitution={Boolean(currentUser?.can_create_institution)} /> : calendarMode && token ? <AcademicCalendarWorkspace access={token.access} canManage={Boolean(currentUser?.can_manage_institution_structure)} /> : curriculaMode && token ? <CurriculumWorkspace access={token.access} canManage={Boolean(currentUser?.can_manage_institution_structure)} /> : offeringsMode && token ? <CourseOfferingWorkspace access={token.access} canManage={Boolean(currentUser?.can_manage_institution_structure)} /> : lecturersMode && token ? <LecturerAssignmentWorkspace access={token.access} canManage={Boolean(currentUser?.can_manage_lecturer_assignments)} /> : registrationRulesMode && token ? <RegistrationRuleWorkspace access={token.access} canManage={Boolean(currentUser?.can_manage_institution_structure)} /> : applicant ? <div className="workspace-grid">
       <section className="application-section">
         <div className="section-heading"><div><p className="eyebrow">Applicant workspace</p><h2>Hello, {applicant.first_name}</h2><p className="subheading">Create a draft or respond to a correction request.</p></div><span className="account-chip">{applicant.email}</span></div>
         <div className="application-form-card"><div className="card-title"><span className="step-number">01</span><div><h3>Programme and education</h3><p>Tell us what you want to study and your prior qualification.</p></div></div>
@@ -1619,7 +2185,7 @@ export function App() {
         })}</div>}
         <div className="privacy-note"><span>◈</span><p>Draft applications and uploaded documents are private to you and authorized admissions officers.</p></div>
       </aside>
-    </div> : token && currentUser && !applicant && !reviewMode && !studentMode && !studentRecordsMode && !auditMode && !roleAdminMode && !structureMode && !calendarMode && !curriculaMode && !offeringsMode ? <section className="account-workspace-state"><p className="eyebrow">Account access</p><h2>Your account is signed in</h2>{rolesWithoutWorkspace.length > 0 ? <><p>We found your active role assignment{rolesWithoutWorkspace.length === 1 ? "" : "s"}, but the matching workspace is not available in this project yet. Your sign-in is valid and remains active.</p><ul className="role-scope-list">{rolesWithoutWorkspace.map((assignment, index) => <li key={`${assignment.role}-${index}`}><strong>{assignment.role_label}</strong><span>{scopeText(assignment)}</span><small>Workspace planned; not available yet</small></li>)}</ul></> : <div className="state-panel">No active applicant profile or institutional role is assigned to this account. Contact your institution's administrator to request access.</div>}</section> : null}
+    </div> : token && currentUser && !applicant && !reviewMode && !studentMode && !studentRecordsMode && !registrationApprovalsMode && !classListsMode && !timetableMode && !auditMode && !roleAdminMode && !structureMode && !calendarMode && !curriculaMode && !offeringsMode && !lecturersMode && !registrationRulesMode ? <section className="account-workspace-state"><p className="eyebrow">Account access</p><h2>Your account is signed in</h2>{rolesWithoutWorkspace.length > 0 ? <><p>We found your active role assignment{rolesWithoutWorkspace.length === 1 ? "" : "s"}, but the matching workspace is not available in this project yet. Your sign-in is valid and remains active.</p><ul className="role-scope-list">{rolesWithoutWorkspace.map((assignment, index) => <li key={`${assignment.role}-${index}`}><strong>{assignment.role_label}</strong><span>{scopeText(assignment)}</span><small>Workspace planned; not available yet</small></li>)}</ul></> : <div className="state-panel">No active applicant profile or institutional role is assigned to this account. Contact your institution's administrator to request access.</div>}</section> : null}
     <footer className="portal-footer"><span>Takoradi Technical University · Admissions</span><span>Development portal · TTU policies pending validation</span></footer>
   </main>;
 }
