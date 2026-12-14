@@ -18,17 +18,18 @@ Compose uses development-only credentials and Django's development server. Do no
 
 ## Production deployment on Coolify
 
-Use `compose.production.yaml` as a separate production stack; it does not change the local development Compose workflow. The frontend image builds the SPA and serves it with Nginx. Nginx proxies `/api/`, `/admin/` and `/static/` to Django, so configure only the `frontend` service as public in Coolify. Set its domain to the app's HTTPS hostname and internal port `80`. The API and PostgreSQL have no published host ports.
+Use `compose.production.yaml` as a separate production stack; it does not change the local development Compose workflow. The frontend image builds the SPA and serves it with Nginx. Nginx proxies `/api/`, `/admin/` and `/static/` to Django. For separate public frontend and API hostnames, configure the frontend domain on service `frontend` at internal port `80`, and the API domain on service `api` at internal port `8000`. PostgreSQL remains private. Compose uses `expose`, not published host ports.
 
-In Coolify, create a Git-based application from this repository, select the Docker Compose build strategy, set the base directory to the repository root, and set the Compose file to `compose.production.yaml`. Add the public domain to the `frontend` service on port `80`, enable HTTPS, then deploy.
+In Coolify, create a Git-based application from this repository, select the Docker Compose build strategy, set the base directory to the repository root, and set the Compose file to `compose.production.yaml`. Add the frontend domain to service `frontend` on internal port `80` and the API domain to service `api` on internal port `8000`; enable HTTPS for both domains, then deploy.
 
 Set these variables in the Coolify resource before deploying:
 
-- `APP_DOMAIN`: hostname only, such as `portal.example.com` (no scheme or path).
+- `APP_DOMAIN`: frontend hostname only, such as `portal.example.com` (no scheme or path).
+- `API_DOMAIN`: API hostname only, such as `api.portal.example.com` (no scheme or path).
 - `DJANGO_SECRET_KEY`: a unique, randomly generated secret.
 - `POSTGRES_PASSWORD`: a strong database password.
 
-`POSTGRES_DB` and `POSTGRES_USER` default to `ttu_platform` and `ttu_app`; override them in Coolify if desired. Django runs with debug disabled, trusts the Coolify HTTPS proxy headers, redirects HTTP to HTTPS, and marks session/CSRF cookies secure. `DJANGO_SECURE_HSTS_SECONDS` defaults to `0`; after HTTPS and the domain are verified, set it to `31536000` to enable one-year HSTS.
+`POSTGRES_DB` and `POSTGRES_USER` default to `ttu_platform` and `ttu_app`; override them in Coolify if desired. Django allows both public hostnames, trusts their HTTPS origins for CSRF, and allows browser CORS from the frontend origin. It runs with debug disabled, trusts the Coolify HTTPS proxy headers, redirects HTTP to HTTPS, and marks session/CSRF cookies secure. `DJANGO_SECURE_HSTS_SECONDS` defaults to `0`; after HTTPS and both domains are verified, set it to `31536000` to enable one-year HSTS.
 
 Compose runs database migrations as a one-off service before starting the API. PostgreSQL data and private admissions documents use separate persistent volumes. Configure and test backups for both volumes in Coolify or your infrastructure provider; the uploaded documents contain private applicant data. This deployment uses local filesystem storage for those documents and does not yet support S3-compatible storage.
 
