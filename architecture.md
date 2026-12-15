@@ -78,6 +78,8 @@ The LMS should only expose course spaces to appropriately enrolled students, exc
 
 The initial LMS slice models one learning space per course offering. Institution-scoped academic managers create and review spaces; creation and edits are audited. Space access is derived live from approved course registration items and current effective-dated lecturer assignments. The API reports a live synchronization check instead of storing duplicate membership rows, so approval or assignment changes are reflected on the next request and cannot leave stale memberships.
 
+Learning materials and announcements are created and edited by currently assigned lecturers and read by active course participants. Discussions are available to approved students and assigned lecturers in the same space. Content endpoints derive their accessible spaces from those source records; organizational staff visibility of a space does not grant access to its course content. Materials support notes and external links; private file attachments are handled in the later assignment/submission workflow.
+
 The first LMS slice models one learning space per course offering. Institution-scoped academic managers create and review spaces; creation and edits are audited. Membership synchronization from approved registrations and lecturer assignments is the next slice, so creating a space alone does not grant student or lecturer access.
 
 ### Technical-university extensions

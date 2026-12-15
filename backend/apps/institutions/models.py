@@ -344,6 +344,102 @@ class LearningSpace(models.Model):
     def __str__(self):
         return self.title or str(self.offering)
 
+class LearningMaterial(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    learning_space = models.ForeignKey(LearningSpace, on_delete=models.CASCADE, related_name="materials")
+    title = models.CharField(max_length=180)
+    description = models.TextField(blank=True)
+    external_url = models.URLField(blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="learning_materials")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at", "title"]
+
+    @property
+    def institution_id(self):
+        return self.learning_space.institution_id
+
+    def clean(self):
+        super().clean()
+        if not (self.description or "").strip() and not (self.external_url or "").strip():
+            raise ValidationError("Provide material notes or an external resource URL.")
+
+    def __str__(self):
+        return f"{self.learning_space.title} — {self.title}"
+
+class CourseAnnouncement(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    learning_space = models.ForeignKey(LearningSpace, on_delete=models.CASCADE, related_name="announcements")
+    title = models.CharField(max_length=180)
+    body = models.TextField()
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="course_announcements")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at", "title"]
+
+    @property
+    def institution_id(self):
+        return self.learning_space.institution_id
+
+    def clean(self):
+        super().clean()
+        if not (self.body or "").strip():
+            raise ValidationError({"body": "Announcement text is required."})
+
+    def __str__(self):
+        return self.title
+
+class DiscussionThread(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    learning_space = models.ForeignKey(LearningSpace, on_delete=models.CASCADE, related_name="discussion_threads")
+    title = models.CharField(max_length=180)
+    body = models.TextField()
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="learning_discussion_threads")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-updated_at", "title"]
+
+    @property
+    def institution_id(self):
+        return self.learning_space.institution_id
+
+    def clean(self):
+        super().clean()
+        if not (self.body or "").strip():
+            raise ValidationError({"body": "Discussion text is required."})
+
+    def __str__(self):
+        return self.title
+
+class DiscussionReply(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    thread = models.ForeignKey(DiscussionThread, on_delete=models.CASCADE, related_name="replies")
+    body = models.TextField()
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="learning_discussion_replies")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+
+    @property
+    def institution_id(self):
+        return self.thread.institution_id
+
+    def clean(self):
+        super().clean()
+        if not (self.body or "").strip():
+            raise ValidationError({"body": "Reply text is required."})
+
+    def __str__(self):
+        return f"Reply to {self.thread.title}"
+
 class ClassGroup(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     offering = models.ForeignKey(CourseOffering, on_delete=models.PROTECT, related_name="class_groups")

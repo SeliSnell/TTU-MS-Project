@@ -1,0 +1,24 @@
+sudo docker ps --filter name=api-lo958tmg9rc7s4hn46bgulmb --format 'table {{.Names}}\t{{.Status}}'
+
+
+api-lo958tmg9rc7s4hn46bgulmb-20261214T170010   Up 13 minutes (healthy)
+
+sudo docker exec -it api-lo958tmg9rc7s4hn46bgulmb-20261214T170010 python manage.py makemigrations
+
+
+sudo docker exec -it -e DJANGO_DEBUG=true api-lo958tmg9rc7s4hn46bgulmb-20261214T170010 python manage.py seed_ui_test_data
+
+
+
+
+Applicant: applicant.ui-demo@example.test
+Admissions officer: admissions.ui-demo@example.test
+Registrar: registrar.ui-demo@example.test
+Dean (faculty-scoped): dean.ui-demo@example.test
+HOD (department-scoped): hod.ui-demo@example.test
+Lecturer (department-scoped): lecturer.ui-demo@example.test
+Student (institution-scoped): student.ui-demo@example.test
+
+
+
+https://0derxzdq4lqjtmajummntfwd.54.234.77.97.sslip.io/

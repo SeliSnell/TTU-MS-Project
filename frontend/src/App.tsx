@@ -49,8 +49,12 @@ type AcademicYearOption = { id: string; calendar_track: string; institution: str
 type SemesterOption = { id: string; academic_year: string; name: string; number: number; starts_on: string; ends_on: string; registration_opens_on: string | null; registration_closes_on: string | null };
 type CalendarEventOption = { id: string; academic_year: string; semester: string | null; title: string; event_type: string; starts_on: string; ends_on: string; description: string; is_published: boolean };
 type CourseOfferingOption = { id: string; institution: string; course: string; course_code: string; course_title: string; semester: string; semester_name: string; academic_year_name: string; programme: string | null; curriculum_requirement: string | null; offering_code: string; status: "planned" | "open" | "closed"; is_available: boolean };
-type LearningSpaceOption = { id: string; institution: string; offering: string; offering_code: string; course_code: string; course_title: string; semester_name: string; academic_year_name: string; title: string; description: string; status: "active" | "archived"; created_at: string; updated_at: string };
+type LearningSpaceOption = { id: string; institution: string; offering: string; offering_code: string; course_code: string; course_title: string; semester_name: string; academic_year_name: string; title: string; description: string; status: "active" | "archived"; created_at: string; updated_at: string; my_membership_roles: Array<"student" | "lecturer"> };
 type LearningSpaceMembership = { space_id: string; synchronization_status: "in_sync"; synchronization_mode: "live"; checked_at: string; student_count: number; lecturer_count: number; members: Array<{ user_id: string; email: string; name: string; role: "student" | "lecturer"; source: "approved_registration" | "active_lecturer_assignment"; source_id: string; active_since: string | null }> };
+type LearningMaterialRecord = { id: string; learning_space: string; title: string; description: string; external_url: string; created_by: string; author_name: string; created_at: string; updated_at: string };
+type CourseAnnouncementRecord = { id: string; learning_space: string; title: string; body: string; created_by: string; author_name: string; created_at: string; updated_at: string };
+type DiscussionReplyRecord = { id: string; body: string; created_by: string; author_name: string; created_at: string; updated_at: string };
+type DiscussionThreadRecord = { id: string; learning_space: string; title: string; body: string; created_by: string; author_name: string; created_at: string; updated_at: string; replies: DiscussionReplyRecord[] };
 type EligibilityCheck = { code: string; status: "pass" | "blocked" | "pending" | "not_required"; message: string };
 type EligibilityPreview = { status: "eligible" | "blocked" | "needs_review"; can_submit: boolean; checked_on: string; credit_summary: { total_credits: string; maximum_credits: string | null; status: string; message: string }; results: Array<{ offering_id: string; semester_id: string; course_code: string; course_title: string; semester: string; academic_year: string; credits: string | null; rule_name: string | null; registration_rule_id: string | null; approval_mode: string | null; checks: EligibilityCheck[] }> };
 type ClassGroupOption = { id: string; institution: string; offering: string; offering_code: string; course_code: string; semester_name: string; offering_status: CourseOfferingOption["status"]; code: string; name: string; capacity: number | null; is_available: boolean };
@@ -1380,7 +1384,77 @@ function CourseOfferingWorkspace({ access, canManage }: { access: string; canMan
   </section>;
 }
 
-function LearningSpaceWorkspace({ access, canManage, canViewMembers }: { access: string; canManage: boolean; canViewMembers: boolean }) {
+function LearningSpaceContentWorkspace({ access, space, canTeach }: { access: string; space: LearningSpaceOption; canTeach: boolean }) {
+  const [tab, setTab] = useState<"materials" | "announcements" | "discussions">("materials");
+  const [materials, setMaterials] = useState<LearningMaterialRecord[]>([]);
+  const [announcements, setAnnouncements] = useState<CourseAnnouncementRecord[]>([]);
+  const [threads, setThreads] = useState<DiscussionThreadRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  async function load() {
+    setLoading(true); setError("");
+    try {
+      const query = `?learning_space=${encodeURIComponent(space.id)}`;
+      const [materialRows, announcementRows, threadRows] = await Promise.all([
+        api<{ results: LearningMaterialRecord[] }>(`/learning-materials/${query}`, {}, access),
+        api<{ results: CourseAnnouncementRecord[] }>(`/course-announcements/${query}`, {}, access),
+        api<{ results: DiscussionThreadRecord[] }>(`/discussion-threads/${query}`, {}, access),
+      ]);
+      setMaterials(materialRows.results); setAnnouncements(announcementRows.results); setThreads(threadRows.results);
+    } catch (caught) { setError(caught instanceof Error ? caught.message : "Course space content could not be loaded."); }
+    finally { setLoading(false); }
+  }
+  useEffect(() => { void load(); }, [access, space.id]);
+
+  async function submitContent(event: FormEvent<HTMLFormElement>, kind: "material" | "announcement" | "discussion") {
+    event.preventDefault(); const form = event.currentTarget; const data = new FormData(form);
+    const endpoints = { material: "/learning-materials/", announcement: "/course-announcements/", discussion: "/discussion-threads/" };
+    const payload = kind === "material"
+      ? { learning_space: space.id, title: data.get("title"), description: data.get("description"), external_url: data.get("external_url") }
+      : kind === "announcement"
+        ? { learning_space: space.id, title: data.get("title"), body: data.get("body") }
+        : { learning_space: space.id, title: data.get("title"), body: data.get("body") };
+    setSaving(true); setError(""); setNotice("");
+    try {
+      await api(endpoints[kind], { method: "POST", body: JSON.stringify(payload) }, access);
+      form.reset(); await load(); setNotice(kind === "material" ? "Learning material published." : kind === "announcement" ? "Course announcement posted." : "Discussion started.");
+    } catch (caught) { setError(caught instanceof Error ? caught.message : "Your course content could not be saved."); }
+    finally { setSaving(false); }
+  }
+
+  async function reply(event: FormEvent<HTMLFormElement>, thread: DiscussionThreadRecord) {
+    event.preventDefault(); const form = event.currentTarget; const data = new FormData(form);
+    setSaving(true); setError(""); setNotice("");
+    try {
+      await api<DiscussionThreadRecord>(`/discussion-threads/${thread.id}/reply/`, { method: "POST", body: JSON.stringify({ body: data.get("body") }) }, access);
+      form.reset(); await load(); setNotice("Reply added to the discussion.");
+    } catch (caught) { setError(caught instanceof Error ? caught.message : "Your reply could not be posted."); }
+    finally { setSaving(false); }
+  }
+
+  return <section className="calendar-panel" aria-labelledby="space-content-title">
+    <div className="section-heading"><div><p className="eyebrow">{space.offering_code} · {space.course_code}</p><h2 id="space-content-title">{space.title}</h2><p className="subheading">{space.academic_year_name} · {space.semester_name} · Content is available to approved students and currently assigned lecturers.</p></div><button type="button" className="secondary-button" disabled={loading} onClick={() => void load()}>{loading ? "Refreshing…" : "Refresh course space"}</button></div>
+    {error && <div className="state-panel error" role="alert"><p>{error}</p></div>}{notice && <p className="message success" role="status">{notice}</p>}
+    <div className="tabs" role="tablist" aria-label="Course space sections">
+      {(["materials", "announcements", "discussions"] as const).map((section) => <button key={section} type="button" role="tab" aria-selected={tab === section} className={tab === section ? "active" : ""} onClick={() => setTab(section)}>{section === "materials" ? "Learning materials" : section === "announcements" ? "Announcements" : "Discussions"}</button>)}
+    </div>
+    {loading ? <div className="state-panel" role="status" aria-busy="true">Loading course space content…</div> : <div className="calendar-grid">
+      <div className="calendar-record-list">
+        {tab === "materials" && (materials.length ? materials.map((item) => <article className="calendar-record" key={item.id}><div><strong>{item.title}</strong><span>Shared by {item.author_name} · {new Date(item.created_at).toLocaleString()}</span>{item.description && <p>{item.description}</p>}{item.external_url && <a href={item.external_url} target="_blank" rel="noreferrer">Open learning resource ↗</a>}</div></article>) : <div className="empty-inline">No learning materials have been shared in this course space.</div>)}
+        {tab === "announcements" && (announcements.length ? announcements.map((item) => <article className="calendar-record" key={item.id}><div><strong>{item.title}</strong><span>Posted by {item.author_name} · {new Date(item.created_at).toLocaleString()}</span><p>{item.body}</p></div></article>) : <div className="empty-inline">No announcements have been posted.</div>)}
+        {tab === "discussions" && (threads.length ? threads.map((thread) => <article className="calendar-record" key={thread.id}><div><strong>{thread.title}</strong><span>Started by {thread.author_name} · {new Date(thread.created_at).toLocaleString()}</span><p>{thread.body}</p><div className="calendar-record-actions">{thread.replies.map((post) => <p key={post.id}><strong>{post.author_name}</strong> · {new Date(post.created_at).toLocaleString()}<br />{post.body}</p>)}{thread.replies.length === 0 && <span className="field-hint">No replies yet.</span>}</div><form className="form-stack" onSubmit={(event) => void reply(event, thread)}><label>Reply<textarea name="body" rows={2} maxLength={5000} required placeholder="Add to the discussion" /></label><button type="submit" className="secondary-button" disabled={saving}>{saving ? "Posting…" : "Post reply"}</button></form></div></article>) : <div className="empty-inline">No discussions yet. Start a course question or topic.</div>)}
+      </div>
+      {tab === "materials" && canTeach && <form className="form-stack calendar-form" onSubmit={(event) => void submitContent(event, "material")}><h3>Share learning material</h3><label>Title<input name="title" maxLength={180} required /></label><label>Notes <span className="optional">Optional if a link is provided</span><textarea name="description" rows={3} maxLength={5000} /></label><label>External URL <span className="optional">Optional if notes are provided</span><input name="external_url" type="url" placeholder="https://…" /></label><button type="submit" className="primary-button" disabled={saving}>{saving ? "Publishing…" : "Publish material"}<span>→</span></button></form>}
+      {tab === "announcements" && canTeach && <form className="form-stack calendar-form" onSubmit={(event) => void submitContent(event, "announcement")}><h3>Post announcement</h3><label>Title<input name="title" maxLength={180} required /></label><label>Announcement<textarea name="body" rows={5} maxLength={10000} required /></label><button type="submit" className="primary-button" disabled={saving}>{saving ? "Posting…" : "Post announcement"}<span>→</span></button></form>}
+      {tab === "discussions" && <form className="form-stack calendar-form" onSubmit={(event) => void submitContent(event, "discussion")}><h3>Start a discussion</h3><label>Topic<input name="title" maxLength={180} required /></label><label>Message<textarea name="body" rows={5} maxLength={10000} required /></label><button type="submit" className="primary-button" disabled={saving}>{saving ? "Posting…" : "Start discussion"}<span>→</span></button></form>}
+    </div>}
+  </section>;
+}
+
+function LearningSpaceWorkspace({ access, canManage, canViewMembers, canOpenSpaces, canTeach }: { access: string; canManage: boolean; canViewMembers: boolean; canOpenSpaces: boolean; canTeach: boolean }) {
   const [spaces, setSpaces] = useState<LearningSpaceOption[]>([]);
   const [offerings, setOfferings] = useState<CourseOfferingOption[]>([]);
   const [loading, setLoading] = useState(true);
@@ -1390,6 +1464,7 @@ function LearningSpaceWorkspace({ access, canManage, canViewMembers }: { access:
   const [membership, setMembership] = useState<LearningSpaceMembership | null>(null);
   const [membershipSpace, setMembershipSpace] = useState("");
   const [checkingSpace, setCheckingSpace] = useState("");
+  const [selectedSpaceId, setSelectedSpaceId] = useState("");
 
   async function load() {
     setLoading(true); setError("");
@@ -1404,6 +1479,7 @@ function LearningSpaceWorkspace({ access, canManage, canViewMembers }: { access:
   useEffect(() => { void load(); }, [access, canManage]);
 
   const availableOfferings = offerings.filter((item) => item.status !== "closed" && !spaces.some((space) => space.offering === item.id));
+  const selectedSpace = spaces.find((space) => space.id === selectedSpaceId) ?? null;
   async function createSpace(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); const form = event.currentTarget; const data = new FormData(form);
     setSaving(true); setError(""); setNotice("");
@@ -1431,6 +1507,7 @@ function LearningSpaceWorkspace({ access, canManage, canViewMembers }: { access:
         {spaces.length === 0 ? <div className="empty-inline">No learning spaces have been created yet.</div> : spaces.map((space) => <article className="calendar-record" key={space.id}>
           <div><strong>{space.title}</strong><span>{space.course_code} · {space.course_title}</span><span>{space.academic_year_name} · {space.semester_name} · {space.offering_code}</span>{space.description && <p>{space.description}</p>}</div>
           <span className={`status-pill ${space.status}`}>{space.status}</span>
+      {canOpenSpaces && space.my_membership_roles.length > 0 && <button type="button" className="secondary-button" aria-pressed={selectedSpaceId === space.id} onClick={() => setSelectedSpaceId((selected) => selected === space.id ? "" : space.id)}>{selectedSpaceId === space.id ? "Close space" : "Open space"}</button>}
           <button type="button" className="secondary-button" disabled={checkingSpace === space.id} onClick={() => void checkMembership(space)}>{checkingSpace === space.id ? "Checking…" : canViewMembers ? "View members" : "Check my access"}</button>
           {membershipSpace === space.id && membership && <div className="calendar-record-actions" aria-live="polite"><strong>Membership: {membership.synchronization_status === "in_sync" ? "In sync" : membership.synchronization_status}</strong><span>Live from SMS · checked {new Date(membership.checked_at).toLocaleString()}</span>{canViewMembers && <span>{membership.student_count} student{membership.student_count === 1 ? "" : "s"} · {membership.lecturer_count} lecturer{membership.lecturer_count === 1 ? "" : "s"}</span>}<ul>{membership.members.map((member) => <li key={`${member.role}-${member.source_id}`}><strong>{member.role === "student" ? "Student" : "Lecturer"} · {member.name}</strong> · {member.source === "approved_registration" ? "Approved registration" : "Active lecturer assignment"}</li>)}</ul></div>}
         </article>)}
@@ -1445,6 +1522,7 @@ function LearningSpaceWorkspace({ access, canManage, canViewMembers }: { access:
         </>}
       </form>}
     </div>}
+    {selectedSpace && <LearningSpaceContentWorkspace access={access} space={selectedSpace} canTeach={canTeach && selectedSpace.my_membership_roles.includes("lecturer")} />}
   </section>;
 }
 
@@ -2077,6 +2155,8 @@ export function App() {
   const lecturersMode = Boolean(token && (currentUser?.can_access_assigned_courses || currentUser?.can_manage_lecturer_assignments) && workspaceMode === "lecturers");
   const registrationRulesMode = Boolean(token && currentUser?.can_manage_institution_structure && workspaceMode === "registration-rules");
   const canAccessLearningSpaces = Boolean(currentUser?.can_view_institution_structure || currentUser?.can_access_student_workspace || currentUser?.can_access_assigned_courses);
+  const canOpenLearningSpaces = Boolean(currentUser?.can_access_student_workspace || currentUser?.can_access_assigned_courses);
+  const canTeachLearningSpaces = Boolean(currentUser?.role_assignments.some((assignment) => assignment.role === "lecturer"));
   const canViewLearningSpaceMembers = Boolean(currentUser?.can_manage_institution_structure || currentUser?.role_assignments.some((assignment) => ["platform_admin", "registrar", "academic_affairs", "dean", "hod"].includes(assignment.role)));
   const learningSpacesMode = Boolean(token && canAccessLearningSpaces && workspaceMode === "learning-spaces");
   const canViewAuditEvents = Boolean(currentUser?.can_view_audit_events || currentUser?.role_assignments.some((assignment) => ["platform_admin", "registrar", "academic_affairs"].includes(assignment.role)));
@@ -2151,7 +2231,7 @@ export function App() {
         </form>
         {mode === "register" && <p className="terms-copy">Your information is used to manage your application. Institutional admissions policies are subject to TTU confirmation.</p>}
       </aside>
-    </div> : reviewMode && token ? <ReviewWorkspace applications={applications} offers={offers} access={token.access} canOnboard={Boolean(currentUser?.can_onboard_students)} canReview={Boolean(currentUser?.can_review_admissions)} reload={reloadApplications} reloadOffers={reloadOffers} /> : studentMode && token ? <StudentWorkspace access={token.access} /> : studentRecordsMode && token ? <StudentRecordsWorkspace access={token.access} /> : registrationApprovalsMode && token ? <RegistrationApprovalWorkspace access={token.access} /> : classListsMode && token ? <ClassListWorkspace access={token.access} /> : timetableMode && token ? <TimetableWorkspace access={token.access} canManage={Boolean(currentUser?.can_manage_institution_structure)} /> : learningSpacesMode && token ? <LearningSpaceWorkspace access={token.access} canManage={Boolean(currentUser?.can_manage_institution_structure)} canViewMembers={canViewLearningSpaceMembers} /> : auditMode && token ? <AuditWorkspace access={token.access} /> : roleAdminMode && token ? <RoleAssignmentWorkspace access={token.access} canAssignPlatformAdmin={Boolean(currentUser?.can_assign_platform_admin)} /> : structureMode && token ? <InstitutionStructureWorkspace access={token.access} canManage={Boolean(currentUser?.can_manage_institution_structure)} canCreateInstitution={Boolean(currentUser?.can_create_institution)} /> : calendarMode && token ? <AcademicCalendarWorkspace access={token.access} canManage={Boolean(currentUser?.can_manage_institution_structure)} /> : curriculaMode && token ? <CurriculumWorkspace access={token.access} canManage={Boolean(currentUser?.can_manage_institution_structure)} /> : offeringsMode && token ? <CourseOfferingWorkspace access={token.access} canManage={Boolean(currentUser?.can_manage_institution_structure)} /> : lecturersMode && token ? <LecturerAssignmentWorkspace access={token.access} canManage={Boolean(currentUser?.can_manage_lecturer_assignments)} /> : registrationRulesMode && token ? <RegistrationRuleWorkspace access={token.access} canManage={Boolean(currentUser?.can_manage_institution_structure)} /> : applicant ? <div className="workspace-grid">
+    </div> : reviewMode && token ? <ReviewWorkspace applications={applications} offers={offers} access={token.access} canOnboard={Boolean(currentUser?.can_onboard_students)} canReview={Boolean(currentUser?.can_review_admissions)} reload={reloadApplications} reloadOffers={reloadOffers} /> : studentMode && token ? <StudentWorkspace access={token.access} /> : studentRecordsMode && token ? <StudentRecordsWorkspace access={token.access} /> : registrationApprovalsMode && token ? <RegistrationApprovalWorkspace access={token.access} /> : classListsMode && token ? <ClassListWorkspace access={token.access} /> : timetableMode && token ? <TimetableWorkspace access={token.access} canManage={Boolean(currentUser?.can_manage_institution_structure)} /> : learningSpacesMode && token ? <LearningSpaceWorkspace access={token.access} canManage={Boolean(currentUser?.can_manage_institution_structure)} canViewMembers={canViewLearningSpaceMembers} canOpenSpaces={canOpenLearningSpaces} canTeach={canTeachLearningSpaces} /> : auditMode && token ? <AuditWorkspace access={token.access} /> : roleAdminMode && token ? <RoleAssignmentWorkspace access={token.access} canAssignPlatformAdmin={Boolean(currentUser?.can_assign_platform_admin)} /> : structureMode && token ? <InstitutionStructureWorkspace access={token.access} canManage={Boolean(currentUser?.can_manage_institution_structure)} canCreateInstitution={Boolean(currentUser?.can_create_institution)} /> : calendarMode && token ? <AcademicCalendarWorkspace access={token.access} canManage={Boolean(currentUser?.can_manage_institution_structure)} /> : curriculaMode && token ? <CurriculumWorkspace access={token.access} canManage={Boolean(currentUser?.can_manage_institution_structure)} /> : offeringsMode && token ? <CourseOfferingWorkspace access={token.access} canManage={Boolean(currentUser?.can_manage_institution_structure)} /> : lecturersMode && token ? <LecturerAssignmentWorkspace access={token.access} canManage={Boolean(currentUser?.can_manage_lecturer_assignments)} /> : registrationRulesMode && token ? <RegistrationRuleWorkspace access={token.access} canManage={Boolean(currentUser?.can_manage_institution_structure)} /> : applicant ? <div className="workspace-grid">
       <section className="application-section">
         <div className="section-heading"><div><p className="eyebrow">Applicant workspace</p><h2>Hello, {applicant.first_name}</h2><p className="subheading">Create a draft or respond to a correction request.</p></div><span className="account-chip">{applicant.email}</span></div>
         <div className="application-form-card"><div className="card-title"><span className="step-number">01</span><div><h3>Programme and education</h3><p>Tell us what you want to study and your prior qualification.</p></div></div>

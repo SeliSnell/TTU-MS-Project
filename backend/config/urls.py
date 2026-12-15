@@ -5,7 +5,7 @@ from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 from apps.core.views import AuditEventViewSet, HealthView
 from apps.admissions.views import AdmissionApplicationViewSet, AdmissionOfferViewSet, ApplicantProfileView, ApplicantRegistrationView, ApplicationDocumentRequirementViewSet, ApplicationDocumentViewSet, PublicApplicationDocumentRequirementListView, PublicOpenCohortListView, StudentIdentifierRuleViewSet, StudentWorkspaceView
 from apps.identity.views import AccountDirectoryView, CurrentUserView, RoleAssignmentViewSet
-from apps.institutions.views import AcademicYearViewSet, CalendarEventViewSet, CalendarTrackViewSet, CampusViewSet, ClassGroupViewSet, CourseClassListView, CourseOfferingViewSet, CourseRegistrationDecisionView, CourseViewSet, DepartmentViewSet, FacultyViewSet, InstitutionViewSet, LearningSpaceViewSet, LecturerAccountListView, LecturerAssignmentViewSet, ProgrammeCohortViewSet, ProgrammeCurriculumCourseViewSet, ProgrammeCurriculumVersionViewSet, ProgrammeViewSet, RegistrationApprovalQueueView, RegistrationRuleViewSet, SemesterViewSet, StudentCourseRegistrationView, StudentPeriodStandingViewSet, StudentProgrammeEnrolmentViewSet, StudentRegistrationEligibilityView, TimetableSessionViewSet
+from apps.institutions.views import AcademicYearViewSet, CalendarEventViewSet, CalendarTrackViewSet, CampusViewSet, ClassGroupViewSet, CourseAnnouncementViewSet, CourseClassListView, CourseOfferingViewSet, CourseRegistrationDecisionView, CourseViewSet, DepartmentViewSet, DiscussionThreadViewSet, FacultyViewSet, InstitutionViewSet, LearningMaterialViewSet, LearningSpaceViewSet, LecturerAccountListView, LecturerAssignmentViewSet, ProgrammeCohortViewSet, ProgrammeCurriculumCourseViewSet, ProgrammeCurriculumVersionViewSet, ProgrammeViewSet, RegistrationApprovalQueueView, RegistrationRuleViewSet, SemesterViewSet, StudentCourseRegistrationView, StudentPeriodStandingViewSet, StudentProgrammeEnrolmentViewSet, StudentRegistrationEligibilityView, TimetableSessionViewSet
 
 router = DefaultRouter()
 router.register("audit-events", AuditEventViewSet, basename="audit-event")
@@ -24,6 +24,9 @@ router.register("programmes", ProgrammeViewSet)
 router.register("courses", CourseViewSet, basename="course")
 router.register("course-offerings", CourseOfferingViewSet, basename="course-offering")
 router.register("learning-spaces", LearningSpaceViewSet, basename="learning-space")
+router.register("learning-materials", LearningMaterialViewSet, basename="learning-material")
+router.register("course-announcements", CourseAnnouncementViewSet, basename="course-announcement")
+router.register("discussion-threads", DiscussionThreadViewSet, basename="discussion-thread")
 router.register("class-groups", ClassGroupViewSet, basename="class-group")
 router.register("timetable-sessions", TimetableSessionViewSet, basename="timetable-session")
 router.register("lecturer-assignments", LecturerAssignmentViewSet, basename="lecturer-assignment")

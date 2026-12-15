@@ -1,10 +1,11 @@
 from rest_framework import serializers
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Q
+from django.utils import timezone
 from django.contrib.auth import get_user_model
 from apps.core.access import active_role_assignments, manageable_institution_ids
 from apps.identity.models import RoleAssignment
-from .models import AcademicYear, CalendarEvent, CalendarTrack, Campus, ClassGroup, Course, CourseOffering, CourseRegistration, CourseRegistrationHistory, CourseRegistrationItem, Department, Faculty, Institution, LearningSpace, LecturerAssignment, Programme, ProgrammeCohort, ProgrammeCurriculumCourse, ProgrammeCurriculumVersion, RegistrationRule, Semester, StudentPeriodStanding, StudentProgrammeEnrolment, TimetableSession
+from .models import AcademicYear, CalendarEvent, CalendarTrack, Campus, ClassGroup, Course, CourseAnnouncement, CourseOffering, CourseRegistration, CourseRegistrationHistory, CourseRegistrationItem, Department, DiscussionReply, DiscussionThread, Faculty, Institution, LearningMaterial, LearningSpace, LecturerAssignment, Programme, ProgrammeCohort, ProgrammeCurriculumCourse, ProgrammeCurriculumVersion, RegistrationRule, Semester, StudentPeriodStanding, StudentProgrammeEnrolment, TimetableSession
 
 class ScopedForeignKeySerializer(serializers.ModelSerializer):
     scoped_relations = {}
@@ -171,10 +172,31 @@ class LearningSpaceSerializer(ScopedForeignKeySerializer):
     course_title = serializers.CharField(source="offering.course.title", read_only=True)
     semester_name = serializers.CharField(source="offering.semester.name", read_only=True)
     academic_year_name = serializers.CharField(source="offering.semester.academic_year.name", read_only=True)
+    my_membership_roles = serializers.SerializerMethodField()
     class Meta:
         model = LearningSpace
-        fields = ["id", "institution", "offering", "offering_code", "course_code", "course_title", "semester_name", "academic_year_name", "title", "description", "status", "created_by", "created_at", "updated_at"]
+        fields = ["id", "institution", "offering", "offering_code", "course_code", "course_title", "semester_name", "academic_year_name", "title", "description", "status", "created_by", "created_at", "updated_at", "my_membership_roles"]
         read_only_fields = ["id", "institution", "status", "created_by", "created_at", "updated_at"]
+    def get_my_membership_roles(self, space):
+        request = self.context.get("request")
+        if not request or not request.user.is_authenticated:
+            return []
+        user = request.user
+        assignments = active_role_assignments(user)
+        roles = []
+        if assignments.filter(role=RoleAssignment.Role.STUDENT).exists() and CourseRegistrationItem.objects.filter(
+            offering=space.offering, registration__student=user,
+            registration__status=CourseRegistration.Status.APPROVED,
+        ).exists():
+            roles.append("student")
+        today = timezone.localdate()
+        if assignments.filter(role=RoleAssignment.Role.LECTURER).exists() and LecturerAssignment.objects.filter(
+            offering=space.offering, lecturer=user,
+        ).filter(Q(starts_at__isnull=True) | Q(starts_at__lte=today)).filter(
+            Q(ends_at__isnull=True) | Q(ends_at__gte=today),
+        ).exists():
+            roles.append("lecturer")
+        return roles
     def validate(self, attrs):
         instance = self.instance or LearningSpace()
         for key, value in attrs.items():
@@ -185,6 +207,60 @@ class LearningSpaceSerializer(ScopedForeignKeySerializer):
             attrs["title"] = f"{offering.course.code} — {offering.course.title}"
             instance.title = attrs["title"]
         self.validate_model(instance)
+        return attrs
+
+class LearningMaterialSerializer(serializers.ModelSerializer):
+    author_name = serializers.SerializerMethodField()
+    class Meta:
+        model = LearningMaterial
+        fields = ["id", "learning_space", "title", "description", "external_url", "created_by", "author_name", "created_at", "updated_at"]
+        read_only_fields = ["id", "created_by", "author_name", "created_at", "updated_at"]
+    def get_author_name(self, item):
+        return item.created_by.get_full_name() or item.created_by.email
+    def validate(self, attrs):
+        instance = self.instance or LearningMaterial()
+        for key, value in attrs.items():
+            setattr(instance, key, value)
+        if not (instance.description or "").strip() and not (instance.external_url or "").strip():
+            raise serializers.ValidationError("Provide material notes or an external resource URL.")
+        return attrs
+
+class CourseAnnouncementSerializer(serializers.ModelSerializer):
+    author_name = serializers.SerializerMethodField()
+    class Meta:
+        model = CourseAnnouncement
+        fields = ["id", "learning_space", "title", "body", "created_by", "author_name", "created_at", "updated_at"]
+        read_only_fields = ["id", "created_by", "author_name", "created_at", "updated_at"]
+    def get_author_name(self, item):
+        return item.created_by.get_full_name() or item.created_by.email
+    def validate(self, attrs):
+        body = attrs.get("body", getattr(self.instance, "body", ""))
+        if not (body or "").strip():
+            raise serializers.ValidationError({"body": "Announcement text is required."})
+        return attrs
+
+class DiscussionReplySerializer(serializers.ModelSerializer):
+    author_name = serializers.SerializerMethodField()
+    class Meta:
+        model = DiscussionReply
+        fields = ["id", "body", "created_by", "author_name", "created_at", "updated_at"]
+        read_only_fields = ["id", "created_by", "author_name", "created_at", "updated_at"]
+    def get_author_name(self, item):
+        return item.created_by.get_full_name() or item.created_by.email
+
+class DiscussionThreadSerializer(serializers.ModelSerializer):
+    author_name = serializers.SerializerMethodField()
+    replies = DiscussionReplySerializer(many=True, read_only=True)
+    class Meta:
+        model = DiscussionThread
+        fields = ["id", "learning_space", "title", "body", "created_by", "author_name", "created_at", "updated_at", "replies"]
+        read_only_fields = ["id", "created_by", "author_name", "created_at", "updated_at", "replies"]
+    def get_author_name(self, item):
+        return item.created_by.get_full_name() or item.created_by.email
+    def validate(self, attrs):
+        body = attrs.get("body", getattr(self.instance, "body", ""))
+        if not (body or "").strip():
+            raise serializers.ValidationError({"body": "Discussion text is required."})
         return attrs
 
 class ClassGroupSerializer(ScopedForeignKeySerializer):

@@ -14,7 +14,7 @@ Task ID format: `TTU-<phase>-<sequence>` (for example, `TTU-0-01`). Paired front
 | 1 | Identity and institutional structure | 22/24 (2 Git tasks deferred) | 10/10 | Complete except the two deferred Git tasks |
 | 2 | Admissions and student administration | 9/9 | 9/9 | Complete |
 | 3 | Academic operations and registration | 9/9 | 9/9 | Complete |
-| 4 | LMS and learning operations | 2/10 | 2/10 | In progress; TTU-4-03 learning materials, announcements and discussions is next |
+| 4 | LMS and learning operations | 3/10 | 3/10 | In progress; TTU-4-04 assignment setup is next |
 | 5 | Attendance, examinations and official results | 0/10 | 0/10 | Queued |
 | 6 | Finance and reporting | 0/8 | 0/8 | Queued |
 | 7 | Technical university extensions and integrations | 0/6 | 0/6 | Queued |
@@ -22,7 +22,7 @@ Task ID format: `TTU-<phase>-<sequence>` (for example, `TTU-0-01`). Paired front
 | — | Product direction and governance | 2/6 | — | In progress |
 | — | Quality, documentation and shared UI foundations | 3/11 | — | In progress |
 
-**Current position:** Phase 0 is complete. Phase 1 is complete except the two Git tasks deferred at the user's request. Phase 2 is complete. Phase 3 is complete, including the product owner's integrated registration walkthrough under TTU-FE-3-09. TTU-4-01 and TTU-FE-4-01 are complete and visually confirmed. The product owner confirmed the TTU-4-02 student/lecturer membership walkthrough; TTU-4-03 is next.
+**Current position:** Phase 0 is complete. Phase 1 is complete except the two Git tasks deferred at the user's request. Phase 2 is complete. Phase 3 is complete, including the product owner's integrated registration walkthrough under TTU-FE-3-09. TTU-4-01 through TTU-4-03 and their paired frontend tasks are complete and visually confirmed.
 
 **Execution rule:** Follow the integrated task groups from Phase 0 downward. Each frontend item sits directly under its backend dependency and is complete when it is API-wired and passes a concise visual check in its intended role. Keep deferred Git items skipped as requested. Record evidence in the completion notes below the task list for that phase.
 
@@ -207,6 +207,7 @@ Task ID format: `TTU-<phase>-<sequence>` (for example, `TTU-0-01`). Paired front
 - **TTU-3-09 API and visual verification — 2026-12-14:** Added five focused API integration tests covering self-only non-persistent eligibility previews, inactive-student/prerequisite fail-closed cases, cross-institution and duplicate-course boundaries, HOD/Dean/Registrar decision scopes, mandatory return messages, changed-policy resubmission snapshots, student-private registration history, and approved-registration class-list/timetable visibility. The focused workflow suite passes (5 tests), all 36 institutional API tests pass, and the product owner confirmed the integrated browser walkthrough.
 - **TTU-4-01 implementation and visual check — 2026-12-14:** Added one institution-scoped learning space per course offering, audited create/update API operations, and an administration screen to create and review spaces. Migration 0013 is applied locally; the product owner confirmed creation and persistence after refresh.
 - **TTU-4-02 implementation and visual check — 2026-12-14:** Learning-space reads are filtered to a student's approved registrations and a lecturer's currently effective assignments; scoped academic managers can review their organizational spaces. A membership endpoint returns current students/lecturers and a live in-sync timestamp directly from SMS source records, with no duplicated membership table to drift. The product owner confirmed the student/lecturer membership walkthrough.
+- **TTU-4-03 implementation and visual check — 2026-12-14:** Added institution/course-space-scoped learning materials, lecturer announcements, discussion topics and replies. Only currently assigned lecturers can publish or edit materials/announcements; approved students and assigned lecturers can read content and participate in discussions. Sensitive changes are audited and content cannot be moved across spaces. Migration 0014 is applied locally; Django checks and migration consistency plus frontend production build pass. Product owner confirmed the lecturer/student content walkthrough.
 
 ## Phase 4 — LMS and learning operations
 
@@ -216,8 +217,8 @@ Task ID format: `TTU-<phase>-<sequence>` (for example, `TTU-0-01`). Paired front
   - [x] TTU-FE-4-01 Build learning-space creation and overview screens linked to course offerings. (Product owner visually confirmed creation and persistence.)
 - [x] TTU-4-02 Synchronize access for approved students and assigned lecturers. (Space access is derived live from approved registration and effective-dated lecturer assignment.)
   - [x] TTU-FE-4-02 Show student/lecturer membership and synchronization status from approved registration and assignment. (Product owner visually confirmed student, lecturer and registrar membership views.)
-- [ ] TTU-4-03 Implement learning materials, announcements and discussions as scoped.
-  - [ ] TTU-FE-4-03 (paired with TTU-4-03) Build learning-material, announcement and discussion views for each course role.
+- [x] TTU-4-03 Implement learning materials, announcements and discussions as scoped. (Learning-space content is limited to active course participants; lecturers publish materials/announcements and students/lecturers discuss.)
+  - [x] TTU-FE-4-03 Build learning-material, announcement and discussion views for each course role. (Product owner confirmed the lecturer/student content walkthrough.)
 - [ ] TTU-4-04 Implement assignment setup, deadlines and allowed submission formats.
   - [ ] TTU-FE-4-04 (paired with TTU-4-04) Build lecturer assignment setup, deadlines and allowed-format configuration.
 - [ ] TTU-4-05 Implement private, validated submissions and submission timestamps/history.

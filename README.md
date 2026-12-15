@@ -55,6 +55,8 @@ For learning-space setup, sign in as `registrar.ui-demo@example.test`, open **Le
 
 For learning-space membership, sign in as `student.ui-demo@example.test` and open **My learning spaces**. An approved Semester 2 registration should make `UI-DEMO-COMP-101-S2` visible; choose **Check my access** and confirm the status is **In sync** from an approved registration. Sign in as `lecturer.ui-demo@example.test`; the same space should appear from the active lecturer assignment. Choose **Check my access** and confirm the current student and lecturer source labels are shown. Sign in as the Registrar and open **Learning spaces** → **View members** to see the scoped student/lecturer counts and source records. Membership is computed live, so the next refresh reflects registration approval or lecturer assignment date changes.
 
+For course content, sign in as the assigned `lecturer.ui-demo@example.test`, open **Learning spaces** → **Open space**, then publish a learning material with notes or an HTTPS resource link and post an announcement. Sign in as the approved `student.ui-demo@example.test` and confirm both items appear in the same space. As the student, start a discussion and reply; sign back in as the lecturer to confirm the discussion and reply appear. A student cannot publish learning materials or announcements, and content is visible only to approved students and current lecturers for that specific offering.
+
 ## API foundation
 
 - `POST /api/v1/auth/token/` and `POST /api/v1/auth/token/refresh/` issue and refresh JWTs. `POST /api/v1/auth/applicant-register/` creates an applicant account and returns JWTs.
