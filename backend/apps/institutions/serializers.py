@@ -1,3 +1,7 @@
+import hashlib
+import re
+import zipfile
+from pathlib import Path
 from rest_framework import serializers
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Q
@@ -5,7 +9,80 @@ from django.utils import timezone
 from django.contrib.auth import get_user_model
 from apps.core.access import active_role_assignments, manageable_institution_ids
 from apps.identity.models import RoleAssignment
-from .models import AcademicYear, CalendarEvent, CalendarTrack, Campus, ClassGroup, Course, CourseAnnouncement, CourseOffering, CourseRegistration, CourseRegistrationHistory, CourseRegistrationItem, Department, DiscussionReply, DiscussionThread, Faculty, Institution, LearningMaterial, LearningSpace, LecturerAssignment, Programme, ProgrammeCohort, ProgrammeCurriculumCourse, ProgrammeCurriculumVersion, RegistrationRule, Semester, StudentPeriodStanding, StudentProgrammeEnrolment, TimetableSession
+from .models import AcademicYear, CalendarEvent, CalendarTrack, Campus, ClassGroup, Course, CourseAnnouncement, CourseAssignment, CourseAssignmentSubmission, CourseOffering, CourseRegistration, CourseRegistrationHistory, CourseRegistrationItem, Department, DiscussionReply, DiscussionThread, Faculty, Institution, LearningMaterial, LearningSpace, LecturerAssignment, Programme, ProgrammeCohort, ProgrammeCurriculumCourse, ProgrammeCurriculumVersion, RegistrationRule, Semester, StudentPeriodStanding, StudentProgrammeEnrolment, TimetableSession
+
+MAX_COURSE_SUBMISSION_BYTES = 10 * 1024 * 1024
+COURSE_SUBMISSION_MIME_TYPES = {
+    "pdf": "application/pdf",
+    "doc": "application/msword",
+    "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "xls": "application/vnd.ms-excel",
+    "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "ppt": "application/vnd.ms-powerpoint",
+    "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "txt": "text/plain",
+}
+
+
+def clean_submission_filename(filename):
+    filename = filename.replace("\\", "/").rsplit("/", 1)[-1]
+    filename = re.sub(r"[^\w. -]", "_", filename, flags=re.UNICODE).strip(" .")
+    return (filename or "assignment-submission")[:180]
+
+
+def validate_course_submission_file(upload, assignment):
+    if upload.size <= 0:
+        raise serializers.ValidationError("The selected file is empty.")
+    if upload.size > MAX_COURSE_SUBMISSION_BYTES:
+        raise serializers.ValidationError("Submissions must be 10 MB or smaller.")
+    filename = clean_submission_filename(upload.name)
+    extension = Path(filename).suffix.lower().lstrip(".")
+    if extension not in CourseAssignment.ALLOWED_FORMATS:
+        raise serializers.ValidationError("This file type is not supported.")
+    if extension not in assignment.allowed_formats:
+        allowed = ", ".join(item.upper() for item in assignment.allowed_formats)
+        raise serializers.ValidationError(f"This assignment accepts: {allowed}.")
+
+    upload.seek(0)
+    header = upload.read(16)
+    upload.seek(0)
+    if extension == "pdf" and not header.startswith(b"%PDF-"):
+        raise serializers.ValidationError("The file extension does not match its PDF contents.")
+    if extension in {"doc", "xls", "ppt"} and not header.startswith(bytes.fromhex("D0CF11E0A1B11AE1")):
+        raise serializers.ValidationError("The file extension does not match a legacy Office document.")
+    if extension in {"docx", "xlsx", "pptx"}:
+        required_entry = {"docx": "word/document.xml", "xlsx": "xl/workbook.xml", "pptx": "ppt/presentation.xml"}[extension]
+        try:
+            with zipfile.ZipFile(upload) as archive:
+                entries = archive.infolist()
+                if len(entries) > 2000 or sum(entry.file_size for entry in entries) > 100 * 1024 * 1024:
+                    raise serializers.ValidationError("This Office document contains too much expanded data.")
+                if required_entry not in archive.namelist():
+                    raise serializers.ValidationError("The file extension does not match its Office document contents.")
+        except (zipfile.BadZipFile, OSError, RuntimeError) as error:
+            raise serializers.ValidationError("Upload a valid Office document.") from error
+        finally:
+            upload.seek(0)
+    if extension == "txt":
+        try:
+            content = upload.read().decode("utf-8-sig")
+        except UnicodeDecodeError as error:
+            raise serializers.ValidationError("Text submissions must use UTF-8 encoding.") from error
+        finally:
+            upload.seek(0)
+        if "\x00" in content:
+            raise serializers.ValidationError("The selected text file contains binary data.")
+
+    digest = hashlib.sha256()
+    for chunk in upload.chunks():
+        digest.update(chunk)
+    upload.seek(0)
+    return {
+        "original_filename": filename,
+        "size_bytes": upload.size,
+        "mime_type": COURSE_SUBMISSION_MIME_TYPES[extension],
+        "sha256": digest.hexdigest(),
+    }
 
 class ScopedForeignKeySerializer(serializers.ModelSerializer):
     scoped_relations = {}
@@ -262,6 +339,74 @@ class DiscussionThreadSerializer(serializers.ModelSerializer):
         if not (body or "").strip():
             raise serializers.ValidationError({"body": "Discussion text is required."})
         return attrs
+
+class CourseAssignmentSerializer(ScopedForeignKeySerializer):
+    learning_space_title = serializers.CharField(source="learning_space.title", read_only=True)
+    offering_code = serializers.CharField(source="learning_space.offering.offering_code", read_only=True)
+    course_code = serializers.CharField(source="learning_space.offering.course.code", read_only=True)
+    class Meta:
+        model = CourseAssignment
+        fields = ["id", "learning_space", "learning_space_title", "offering_code", "course_code", "title", "instructions", "opens_at", "due_at", "allowed_formats", "status", "created_by", "created_at", "updated_at"]
+        read_only_fields = ["id", "learning_space_title", "offering_code", "course_code", "created_by", "created_at", "updated_at"]
+
+    def validate(self, attrs):
+        instance = self.instance or CourseAssignment()
+        for key, value in attrs.items():
+            setattr(instance, key, value)
+        self.validate_model(instance)
+        return attrs
+
+class CourseAssignmentSubmissionSerializer(ScopedForeignKeySerializer):
+    assignment = serializers.PrimaryKeyRelatedField(queryset=CourseAssignment.objects.filter(status=CourseAssignment.Status.PUBLISHED))
+    file = serializers.FileField(write_only=True)
+    assignment_title = serializers.CharField(source="assignment.title", read_only=True)
+    course_code = serializers.CharField(source="assignment.learning_space.offering.course.code", read_only=True)
+    student_email = serializers.EmailField(source="student.email", read_only=True)
+    student_name = serializers.SerializerMethodField()
+    file_name = serializers.CharField(source="original_filename", read_only=True)
+    file_format = serializers.SerializerMethodField()
+    download_url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = CourseAssignmentSubmission
+        fields = ["id", "assignment", "assignment_title", "course_code", "student", "student_name", "student_email", "submission_number", "file", "file_name", "file_format", "size_bytes", "mime_type", "submitted_at", "download_url"]
+        read_only_fields = ["id", "student", "student_name", "student_email", "submission_number", "file_name", "file_format", "size_bytes", "mime_type", "submitted_at", "download_url"]
+
+    def get_student_name(self, submission):
+        return submission.student.get_full_name() or submission.student.email
+
+    def get_file_format(self, submission):
+        return Path(submission.original_filename).suffix.lower().lstrip(".")
+
+    def get_download_url(self, submission):
+        from rest_framework.reverse import reverse
+        return reverse("course-assignment-submission-download", args=[submission.pk], request=self.context.get("request"))
+
+    def validate(self, attrs):
+        assignment = attrs.get("assignment")
+        upload = attrs.get("file")
+        if assignment and assignment.status != CourseAssignment.Status.PUBLISHED:
+            raise serializers.ValidationError({"assignment": "Only published assignments accept submissions."})
+        if assignment and upload:
+            self.file_metadata = validate_course_submission_file(upload, assignment)
+        return attrs
+
+    def create(self, validated_data):
+        upload = validated_data.pop("file")
+        assignment = validated_data["assignment"]
+        student = validated_data["student"]
+        last_number = CourseAssignmentSubmission.objects.filter(
+            assignment=assignment, student=student,
+        ).order_by("-submission_number").values_list("submission_number", flat=True).first() or 0
+        submission = CourseAssignmentSubmission(
+            **validated_data,
+            **self.file_metadata,
+            submission_number=last_number + 1,
+            file=upload,
+        )
+        self.validate_model(submission)
+        submission.save()
+        return submission
 
 class ClassGroupSerializer(ScopedForeignKeySerializer):
     scoped_relations = {"offering": (CourseOffering, "course__institution_id")}

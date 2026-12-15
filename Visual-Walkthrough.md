@@ -1,7 +1,7 @@
 # TTU Platform — End-to-End Visual Walkthrough
 
-**Coverage:** connected local workflows implemented through TTU-4-03 (learning materials, announcements and discussions).  
-**Project state recorded:** 14 December 2026  
+**Coverage:** connected local workflows through TTU-4-05 (assignment setup, submissions and history).
+**Project state recorded:** 15 December 2026
 **Audience:** a partner reviewing the project manually in a browser.
 
 ## The story
@@ -37,19 +37,19 @@ The seed provides these local-only accounts, all using the password entered at t
 | --- | --- | --- |
 | Applicant | `applicant.ui-demo@example.test` | Applying, uploading a fake document, accepting an offer, then accessing the Student workspace |
 | Admissions officer | `admissions.ui-demo@example.test` | Reviewing applications and issuing offers |
-| Registrar | `registrar.ui-demo@example.test` | Institution setup, onboarding, course operations and learning-space setup |
+| Registrar | `registrar.ui-demo@example.test` | Institution setup, onboarding, course operations and learning-space review |
 | Dean | `dean.ui-demo@example.test` | Checking faculty-scoped read views |
 | HOD | `hod.ui-demo@example.test` | Checking department-scoped views and making the HOD registration decision |
 | Lecturer | `lecturer.ui-demo@example.test` | Teaching assignment, class list and learning-space content |
 | Student fixture | `student.ui-demo@example.test` | A fallback for registration and LMS checks if the story's newly onboarded account cannot be used |
 
-The fixture includes illustrative institutional structure, an open intake, curricula/cohort data, registration rules, a Semester 1 offering and a separate Semester 2 offering (`UI-DEMO-COMP-101-S2`) with an active lecturer assignment. Semester 2 has an HOD approval rule and is intended for a fresh registration. The seed also supplies a draft application and a submitted example with a fake private PDF. Existing records are not reset to their original workflow state on rerun.
+The fixture includes illustrative institutional structure, an open intake, curricula/cohort data, registration rules, a Semester 1 offering and a separate Semester 2 offering (`UI-DEMO-COMP-101-S2`) with an active lecturer assignment. Semester 2 has an HOD approval rule and is intended for a fresh registration. The seed also supplies a draft application, a submitted example with a fake private PDF, a learning space for the Semester 2 offering and one published sample assignment. If the separate Student fixture already has an approved Semester 2 registration and no submission history, seeding adds one clearly illustrative private PDF attempt. Existing records are not reset to their original workflow state on rerun.
 
 ### How to mark each checkpoint
 
 At each checkpoint, select one result and note the date/browser. If a case is blocked because its demo record already advanced, create a fresh illustrative application or use the fallback Student fixture; do not reset or overwrite unrelated history.
 
-`Result: [ ] Pass  [ ] Fail  [ ] Blocked`  
+`Result: [ ] Pass  [ ] Fail  [ ] Blocked`
 `Notes / date / browser: ______________________________________________`
 
 ## Story walkthrough
@@ -64,7 +64,8 @@ At each checkpoint, select one result and note the date/browser. If a case is bl
 
 **Expected:** the portal loads, the API reports healthy, and the account opens an institutional workspace.
 
-Result: [ ] Pass  [ ] Fail  [ ] Blocked  
+Result: [ ] Pass  [ ] Fail  [ ] Blocked
+
 Notes / date / browser: ______________________________________________
 
 #### 2. Review the institution and the people who work in it
@@ -76,7 +77,7 @@ Notes / date / browser: ______________________________________________
 
 **Expected:** organizational hierarchy and role scope are clear; audit history is read-only and shows available change details. A denied scope/action gives a clear message and does not change a record.
 
-Result: [ ] Pass  [ ] Fail  [ ] Blocked  
+Result: [ ] Pass  [ ] Fail  [ ] Blocked
 Notes / date / browser: ______________________________________________
 
 #### 3. Check the academic calendar, curriculum and intake
@@ -88,7 +89,7 @@ Notes / date / browser: ______________________________________________
 
 **Expected:** academic periods, curriculum requirements, cohorts and student enrolment history are distinct and understandable. Demo standing labels and dates are not treated as confirmed TTU policy.
 
-Result: [ ] Pass  [ ] Fail  [ ] Blocked  
+Result: [ ] Pass  [ ] Fail  [ ] Blocked
 Notes / date / browser: ______________________________________________
 
 #### 4. Prepare a course for the coming student
@@ -101,7 +102,7 @@ Notes / date / browser: ______________________________________________
 
 **Expected:** the offered course is connected to the academic setup and has an active lecturer and registration rule. Offering, group, curriculum and catalogue records are distinguishable.
 
-Result: [ ] Pass  [ ] Fail  [ ] Blocked  
+Result: [ ] Pass  [ ] Fail  [ ] Blocked
 Notes / date / browser: ______________________________________________
 
 ### Act 2 — An Applicant applies
@@ -115,7 +116,7 @@ Notes / date / browser: ______________________________________________
 
 **Expected:** the Applicant can see and edit their own draft and private documents. Required documents and validation messages are visible before submission.
 
-Result: [ ] Pass  [ ] Fail  [ ] Blocked  
+Result: [ ] Pass  [ ] Fail  [ ] Blocked
 Notes / date / browser: ______________________________________________
 
 #### 6. Submit the application and follow its status
@@ -126,7 +127,7 @@ Notes / date / browser: ______________________________________________
 
 **Expected:** the application enters the submitted/review workflow only when required documents are present; the Applicant sees a clear status and applicant-facing history.
 
-Result: [ ] Pass  [ ] Fail  [ ] Blocked  
+Result: [ ] Pass  [ ] Fail  [ ] Blocked
 Notes / date / browser: ______________________________________________
 
 ### Act 3 — Admissions reviews and offers a place
@@ -141,7 +142,7 @@ Notes / date / browser: ______________________________________________
 
 **Expected:** only authorized Admissions staff can review; applicant-facing messages are distinct from staff-only notes; resubmission and decision history preserve the earlier event.
 
-Result: [ ] Pass  [ ] Fail  [ ] Blocked  
+Result: [ ] Pass  [ ] Fail  [ ] Blocked
 Notes / date / browser: ______________________________________________
 
 #### 8. Issue and accept the offer
@@ -152,7 +153,7 @@ Notes / date / browser: ______________________________________________
 
 **Expected:** the Applicant can view and respond to their own offer; the offer and its history show the new state. Accepting the offer alone does not create a student record.
 
-Result: [ ] Pass  [ ] Fail  [ ] Blocked  
+Result: [ ] Pass  [ ] Fail  [ ] Blocked
 Notes / date / browser: ______________________________________________
 
 ### Act 4 — The Registrar onboards the Applicant as a Student
@@ -167,7 +168,7 @@ Notes / date / browser: ______________________________________________
 
 **Expected:** an authorized Registrar can onboard an eligible accepted offer; the account gains its Student record/role and cohort enrolment; retry is safe; audit/history reflects the change.
 
-Result: [ ] Pass  [ ] Fail  [ ] Blocked  
+Result: [ ] Pass  [ ] Fail  [ ] Blocked
 Notes / date / browser: ______________________________________________
 
 #### 10. The same person enters the Student workspace
@@ -179,7 +180,7 @@ Notes / date / browser: ______________________________________________
 
 **Expected:** the Applicant's account now has a Student experience associated with the onboarded record, while private staff notes remain staff-only.
 
-Result: [ ] Pass  [ ] Fail  [ ] Blocked  
+Result: [ ] Pass  [ ] Fail  [ ] Blocked
 Notes / date / browser: ______________________________________________
 
 ### Act 5 — The new Student registers for the prepared course
@@ -192,7 +193,7 @@ Notes / date / browser: ______________________________________________
 
 **Expected:** the Student sees an actionable eligibility result. Evidence that is not present in the system (for example official prior results or finance clearance) is shown as pending when a configured rule requires it, not silently treated as satisfied.
 
-Result: [ ] Pass  [ ] Fail  [ ] Blocked  
+Result: [ ] Pass  [ ] Fail  [ ] Blocked
 Notes / date / browser: ______________________________________________
 
 #### 12. Submit and follow the HOD decision
@@ -204,7 +205,7 @@ Notes / date / browser: ______________________________________________
 
 **Expected:** eligibility is checked again at submission; only the matching HOD can decide the HOD-routed request; history records decisions and resubmission. Approval makes the course visible to downstream schedule/class-list views.
 
-Result: [ ] Pass  [ ] Fail  [ ] Blocked  
+Result: [ ] Pass  [ ] Fail  [ ] Blocked
 Notes / date / browser: ______________________________________________
 
 ### Act 6 — The Student joins the course and meets the Lecturer
@@ -218,7 +219,7 @@ Notes / date / browser: ______________________________________________
 
 **Expected:** the Student sees meetings for approved courses; the Lecturer sees assigned offerings; cancelled sessions are retained with their state.
 
-Result: [ ] Pass  [ ] Fail  [ ] Blocked  
+Result: [ ] Pass  [ ] Fail  [ ] Blocked
 Notes / date / browser: ______________________________________________
 
 #### 14. Check the roster created by the Student's approval
@@ -229,18 +230,18 @@ Notes / date / browser: ______________________________________________
 
 **Expected:** approved registration drives the roster and schedule; pending or returned requests are excluded; the Lecturer sees only active assigned offerings.
 
-Result: [ ] Pass  [ ] Fail  [ ] Blocked  
+Result: [ ] Pass  [ ] Fail  [ ] Blocked
 Notes / date / browser: ______________________________________________
 
-#### 15. Create the course learning space
+#### 15. Confirm the course learning space
 
-1. As the Registrar, open **Learning spaces** and create a space for `UI-DEMO-COMP-101-S2` with an illustrative title and description.
-2. Confirm the space displays its offering and semester, and that the offering is no longer offered in the create form.
+1. As the Registrar, open **Learning spaces** and find the seeded space for `UI-DEMO-COMP-101-S2`.
+2. Confirm the space displays its offering and semester, and that the offering is no longer offered in the create form because it already has a space.
 3. Refresh and confirm the space persists.
 
-**Expected:** the learning space is associated with this offering and remains after refresh.
+**Expected:** the Registrar-created demo learning space is associated with the offering and remains after refresh.
 
-Result: [ ] Pass  [ ] Fail  [ ] Blocked  
+Result: [ ] Pass  [ ] Fail  [ ] Blocked
 Notes / date / browser: ______________________________________________
 
 #### 16. Confirm the Student and Lecturer have access
@@ -252,12 +253,41 @@ Notes / date / browser: ______________________________________________
 
 **Expected:** membership is derived from current registration and assignment records, with a visible synchronization state and source.
 
-Result: [ ] Pass  [ ] Fail  [ ] Blocked  
+Result: [ ] Pass  [ ] Fail  [ ] Blocked
 Notes / date / browser: ______________________________________________
 
-#### 17. Share learning materials and discuss them
+#### 17. The Lecturer sets up an assignment
 
-1. As the assigned Lecturer, open **Learning spaces** → **Open space**.
+1. As the assigned Lecturer, open **Learning spaces** → **Open space** → **Assignments**.
+2. Review the seeded published sample and its allowed formats/deadline.
+3. Set up another clearly illustrative assignment with a title and instructions, choose an opening time and deadline, select at least two allowed formats, and save it as a draft.
+4. Confirm the draft appears to the Lecturer. Sign in as the Student and confirm this draft is not visible.
+5. Return as the Lecturer, edit the assignment and publish it. Sign in as the Student and confirm the published title, instructions, dates and allowed formats appear.
+6. Try a deadline earlier than the opening time or clearing every allowed format; confirm the UI/API explains the invalid setup and does not save it.
+
+**Expected:** only the assigned Lecturer can create/edit assignments; supported formats and date ordering are validated; students see published assignments only.
+
+Result: [x] Pass  [ ] Fail  [ ] Blocked
+Notes / date / browser: Product owner confirmed assignment setup — 15 December 2026.
+
+#### 18. The Student submits work and checks submission history
+
+1. As the Student, open the same published assignment. Choose a file with one of its allowed formats and keep it under 10 MB.
+2. Submit it. Watch the upload progress and confirm a receipt appears with the attempt number and server submission time.
+3. Submit another file before the deadline. If the separate seeded Student fixture has a sample attempt, confirm your new attempt receives the next number; otherwise upload twice and confirm both attempts remain in history with separate timestamps and increasing attempt numbers.
+4. Download each attempt from the Student account and confirm the files are intact.
+5. Sign in as the assigned Lecturer and confirm the submission history includes the Student's attempts and the Lecturer can download them.
+6. Try a disallowed extension, a mismatched file (for example a text file renamed `.pdf`), and a file larger than 10 MB. Confirm each is rejected and no failed upload appears as a submission attempt.
+7. If the assignment has an opening or deadline, try submitting before it opens or after its deadline using a disposable test assignment. Confirm the server rejects the upload with a clear message.
+
+**Expected:** only an approved Student can submit; files are private and available only to their owner and currently assigned Lecturer; supported format, file signature and size are validated; successful uploads create immutable, numbered attempts. The current default treats the deadline as a strict cutoff, pending TTU policy confirmation.
+
+Result: [ ] Pass  [ ] Fail  [ ] Blocked
+Notes / date / browser: ______________________________________________
+
+#### 19. Share learning materials and discuss them
+
+1. As the assigned Lecturer, open the same course space.
 2. Publish a learning material using notes or an HTTPS link, then post an announcement.
 3. Sign in as the same Student and confirm both items appear in this course space.
 4. As the Student, start a discussion and reply. Return as the Lecturer and confirm the topic and reply are visible.
@@ -265,7 +295,7 @@ Notes / date / browser: ______________________________________________
 
 **Expected:** current course participants can read content and participate in discussions; only an active assigned Lecturer can publish learning materials and announcements.
 
-Result: [ ] Pass  [ ] Fail  [ ] Blocked  
+Result: [ ] Pass  [ ] Fail  [ ] Blocked
 Notes / date / browser: ______________________________________________
 
 ## If the story cannot continue with one person
@@ -274,6 +304,6 @@ The UI seed includes an existing Student fixture, but it is separate from the se
 
 ## Current coverage boundary
 
-This story ends at TTU-4-03, which the project tracker records as complete and visually confirmed. The next planned item is TTU-4-04: assignment setup, deadlines and allowed submission formats. Student assignment submissions, grading, quizzes, official marks handoff and later phases are not part of this walkthrough yet.
+This story now includes TTU-4-04 assignment setup and TTU-4-05 submissions. Grading, quizzes, official marks handoff and later phases are not part of this walkthrough yet. Complete the new submission checkpoint in the browser before treating TTU-4-05 as visually confirmed.
 
 The portal is development scaffolding. Calendar rules, identifier format, registration/approval policy, standing labels and other institutional choices remain configurable or pending TTU validation. Record what you observe; do not treat illustrative demo values as approved policy.

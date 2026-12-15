@@ -14,7 +14,7 @@ Task ID format: `TTU-<phase>-<sequence>` (for example, `TTU-0-01`). Paired front
 | 1 | Identity and institutional structure | 22/24 (2 Git tasks deferred) | 10/10 | Complete except the two deferred Git tasks |
 | 2 | Admissions and student administration | 9/9 | 9/9 | Complete |
 | 3 | Academic operations and registration | 9/9 | 9/9 | Complete |
-| 4 | LMS and learning operations | 3/10 | 3/10 | In progress; TTU-4-04 assignment setup is next |
+| 4 | LMS and learning operations | 4/10 | 4/10 | In progress; TTU-4-05 verification pending |
 | 5 | Attendance, examinations and official results | 0/10 | 0/10 | Queued |
 | 6 | Finance and reporting | 0/8 | 0/8 | Queued |
 | 7 | Technical university extensions and integrations | 0/6 | 0/6 | Queued |
@@ -22,7 +22,7 @@ Task ID format: `TTU-<phase>-<sequence>` (for example, `TTU-0-01`). Paired front
 | — | Product direction and governance | 2/6 | — | In progress |
 | — | Quality, documentation and shared UI foundations | 3/11 | — | In progress |
 
-**Current position:** Phase 0 is complete. Phase 1 is complete except the two Git tasks deferred at the user's request. Phase 2 is complete. Phase 3 is complete, including the product owner's integrated registration walkthrough under TTU-FE-3-09. TTU-4-01 through TTU-4-03 and their paired frontend tasks are complete and visually confirmed.
+**Current position:** Phase 0 is complete. Phase 1 is complete except the two Git tasks deferred at the user's request. Phase 2 is complete. Phase 3 is complete, including the product owner's integrated registration walkthrough under TTU-FE-3-09. TTU-4-01 through TTU-4-04 and their paired frontend tasks are complete; TTU-4-01 through TTU-4-04 have visual confirmation.
 
 **Execution rule:** Follow the integrated task groups from Phase 0 downward. Each frontend item sits directly under its backend dependency and is complete when it is API-wired and passes a concise visual check in its intended role. Keep deferred Git items skipped as requested. Record evidence in the completion notes below the task list for that phase.
 
@@ -219,10 +219,12 @@ Task ID format: `TTU-<phase>-<sequence>` (for example, `TTU-0-01`). Paired front
   - [x] TTU-FE-4-02 Show student/lecturer membership and synchronization status from approved registration and assignment. (Product owner visually confirmed student, lecturer and registrar membership views.)
 - [x] TTU-4-03 Implement learning materials, announcements and discussions as scoped. (Learning-space content is limited to active course participants; lecturers publish materials/announcements and students/lecturers discuss.)
   - [x] TTU-FE-4-03 Build learning-material, announcement and discussion views for each course role. (Product owner confirmed the lecturer/student content walkthrough.)
-- [ ] TTU-4-04 Implement assignment setup, deadlines and allowed submission formats.
-  - [ ] TTU-FE-4-04 (paired with TTU-4-04) Build lecturer assignment setup, deadlines and allowed-format configuration.
-- [ ] TTU-4-05 Implement private, validated submissions and submission timestamps/history.
-  - [ ] TTU-FE-4-05 (paired with TTU-4-05) Build student submission, upload progress, receipt and history screens.
+- [x] TTU-4-04 Implement assignment setup, deadlines and allowed submission formats. (Draft/published assignments store optional opening/deadline times and supported formats; changes are scoped to assigned lecturers and audited.)
+  - [x] TTU-FE-4-04 (paired with TTU-4-04) Build lecturer assignment setup, deadlines and allowed-format configuration. (Product owner confirmed the assignment setup flow visually.)
+- **TTU-4-04 complete — 2026-12-15:** Added lecturer assignment creation/editing, draft/published visibility, opening/deadline and allowed-format validation, student access to published briefs, audit events, and an illustrative seeded assignment. The product owner confirmed assignment setup works in the local browser. The initial serializer validation error was fixed before confirmation.
+- [ ] TTU-4-05 Implement private, validated submissions and submission timestamps/history. (Implementation added; checks and migration verification pending.)
+  - [ ] TTU-FE-4-05 (paired with TTU-4-05) Build student submission, upload progress, receipt and history screens. (Manual browser review pending.)
+- **TTU-4-05 implementation in progress — 2026-12-15:** Added private, size/format-validated submission uploads, strict opening/deadline checks, immutable numbered attempts, owner/assigned-lecturer history and downloads, audit events, upload progress/receipt UI, and conditional illustrative submission fixture data. Backend checks, migration consistency, frontend build and browser review remain pending in this environment.
 - [ ] TTU-4-06 Implement lecturer grading and feedback.
   - [ ] TTU-FE-4-06 (paired with TTU-4-06) Build lecturer grading and student feedback views with draft/submitted/published states.
 - [ ] TTU-4-07 Implement basic quiz/assessment workflows within agreed scope.

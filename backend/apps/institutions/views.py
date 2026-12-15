@@ -3,6 +3,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 from django.contrib.auth import get_user_model
+from django.http import FileResponse
 from uuid import UUID
 from rest_framework import status, viewsets
 from rest_framework import permissions, serializers
@@ -18,8 +19,8 @@ from apps.core.audit import record_audit_event
 from apps.core.permissions import InstitutionalStructurePermission, LecturerAssignmentPermission
 from apps.admissions.models import StudentProfile
 from apps.identity.models import RoleAssignment
-from .models import AcademicYear, CalendarEvent, CalendarTrack, Campus, ClassGroup, Course, CourseAnnouncement, CourseOffering, CourseRegistration, CourseRegistrationHistory, CourseRegistrationItem, Department, DiscussionReply, DiscussionThread, Faculty, Institution, LearningMaterial, LearningSpace, LecturerAssignment, Programme, ProgrammeCohort, ProgrammeCurriculumCourse, ProgrammeCurriculumVersion, RegistrationRule, Semester, StudentPeriodStanding, StudentProgrammeEnrolment, TimetableSession
-from .serializers import AcademicYearSerializer, CalendarEventSerializer, CalendarTrackSerializer, CampusSerializer, ClassGroupSerializer, CourseAnnouncementSerializer, CourseOfferingSerializer, CourseRegistrationSerializer, CourseSerializer, DepartmentSerializer, DiscussionThreadSerializer, EndStudentProgrammeEnrolmentSerializer, FacultySerializer, InstitutionSerializer, LearningMaterialSerializer, LearningSpaceSerializer, LecturerAssignmentSerializer, ProgrammeCohortSerializer, ProgrammeCurriculumCourseSerializer, ProgrammeCurriculumVersionSerializer, ProgrammeSerializer, RegistrationRuleSerializer, SemesterSerializer, StudentPeriodStandingSerializer, StudentProgrammeEnrolmentSerializer, TimetableSessionSerializer
+from .models import AcademicYear, CalendarEvent, CalendarTrack, Campus, ClassGroup, Course, CourseAnnouncement, CourseAssignment, CourseAssignmentSubmission, CourseOffering, CourseRegistration, CourseRegistrationHistory, CourseRegistrationItem, Department, DiscussionReply, DiscussionThread, Faculty, Institution, LearningMaterial, LearningSpace, LecturerAssignment, Programme, ProgrammeCohort, ProgrammeCurriculumCourse, ProgrammeCurriculumVersion, RegistrationRule, Semester, StudentPeriodStanding, StudentProgrammeEnrolment, TimetableSession
+from .serializers import AcademicYearSerializer, CalendarEventSerializer, CalendarTrackSerializer, CampusSerializer, ClassGroupSerializer, CourseAnnouncementSerializer, CourseAssignmentSerializer, CourseAssignmentSubmissionSerializer, CourseOfferingSerializer, CourseRegistrationSerializer, CourseSerializer, DepartmentSerializer, DiscussionThreadSerializer, EndStudentProgrammeEnrolmentSerializer, FacultySerializer, InstitutionSerializer, LearningMaterialSerializer, LearningSpaceSerializer, LecturerAssignmentSerializer, ProgrammeCohortSerializer, ProgrammeCurriculumCourseSerializer, ProgrammeCurriculumVersionSerializer, ProgrammeSerializer, RegistrationRuleSerializer, SemesterSerializer, StudentPeriodStandingSerializer, StudentProgrammeEnrolmentSerializer, TimetableSessionSerializer
 
 class AdminWriteViewSet(viewsets.ModelViewSet):
     permission_classes = [InstitutionalStructurePermission]
@@ -496,6 +497,153 @@ class DiscussionThreadViewSet(LearningSpaceContentViewSet):
         record_audit_event(actor=request.user, action="discussion_reply.created", entity=reply,
             after_state={"thread_id": str(thread.pk), "learning_space_id": str(thread.learning_space_id)})
         return Response(self.get_serializer(thread).data, status=status.HTTP_201_CREATED)
+
+class CourseAssignmentViewSet(LearningSpaceContentViewSet):
+    queryset = CourseAssignment.objects.select_related(
+        "learning_space", "learning_space__offering", "learning_space__offering__course", "created_by",
+    )
+    serializer_class = CourseAssignmentSerializer
+    http_method_names = ["get", "post", "put", "patch", "head", "options"]
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        user = self.request.user
+        roles = active_role_assignments(user)
+        visible = Q(pk__in=[])
+        if roles.filter(role=RoleAssignment.Role.LECTURER).exists():
+            today = timezone.localdate()
+            assigned_spaces = LearningSpace.objects.filter(
+                offering__lecturer_assignments__lecturer=user,
+            ).filter(
+                Q(offering__lecturer_assignments__starts_at__isnull=True)
+                | Q(offering__lecturer_assignments__starts_at__lte=today),
+                Q(offering__lecturer_assignments__ends_at__isnull=True)
+                | Q(offering__lecturer_assignments__ends_at__gte=today),
+            )
+            visible |= Q(learning_space__in=assigned_spaces)
+        if roles.filter(role=RoleAssignment.Role.STUDENT).exists():
+            visible |= Q(
+                learning_space__in=learning_space_participant_queryset(user),
+                status=CourseAssignment.Status.PUBLISHED,
+            )
+        return queryset.filter(visible).distinct()
+
+    @transaction.atomic
+    def perform_create(self, serializer):
+        space = serializer.validated_data["learning_space"]
+        if not learning_space_participant_queryset(self.request.user).filter(pk=space.pk).exists():
+            raise PermissionDenied("Only a current course member can configure an assignment in this learning space.")
+        require_current_space_lecturer(self.request.user, space)
+        assignment = serializer.save(created_by=self.request.user)
+        record_audit_event(actor=self.request.user, action="course_assignment.created", entity=assignment,
+            after_state={"learning_space_id": str(space.pk), "title": assignment.title,
+                "status": assignment.status, "opens_at": assignment.opens_at.isoformat() if assignment.opens_at else None,
+                "due_at": assignment.due_at.isoformat() if assignment.due_at else None,
+                "allowed_formats": assignment.allowed_formats})
+
+    @transaction.atomic
+    def perform_update(self, serializer):
+        assignment = serializer.instance
+        target_space = serializer.validated_data.get("learning_space", assignment.learning_space)
+        if target_space.pk != assignment.learning_space_id:
+            raise APIValidationError({"learning_space": "An assignment cannot be moved to another learning space."})
+        require_current_space_lecturer(self.request.user, assignment.learning_space)
+        before_state = {"title": assignment.title, "status": assignment.status,
+            "opens_at": assignment.opens_at.isoformat() if assignment.opens_at else None,
+            "due_at": assignment.due_at.isoformat() if assignment.due_at else None,
+            "allowed_formats": assignment.allowed_formats}
+        assignment = serializer.save()
+        record_audit_event(actor=self.request.user, action="course_assignment.updated", entity=assignment,
+            before_state=before_state, after_state={"title": assignment.title, "status": assignment.status,
+                "opens_at": assignment.opens_at.isoformat() if assignment.opens_at else None,
+                "due_at": assignment.due_at.isoformat() if assignment.due_at else None,
+                "allowed_formats": assignment.allowed_formats})
+
+class CourseAssignmentSubmissionViewSet(viewsets.ModelViewSet):
+    queryset = CourseAssignmentSubmission.objects.select_related(
+        "assignment", "assignment__learning_space", "assignment__learning_space__offering__course", "student",
+    )
+    serializer_class = CourseAssignmentSubmissionSerializer
+    permission_classes = [IsAuthenticated]
+    http_method_names = ["get", "post", "head", "options"]
+
+    def get_queryset(self):
+        user = self.request.user
+        roles = active_role_assignments(user)
+        visible = Q(pk__in=[])
+        if roles.filter(role=RoleAssignment.Role.STUDENT).exists():
+            enrolled_spaces = LearningSpace.objects.filter(
+                status=LearningSpace.Status.ACTIVE,
+                offering__student_registrations__registration__student=user,
+                offering__student_registrations__registration__status=CourseRegistration.Status.APPROVED,
+            )
+            visible |= Q(student=user, assignment__learning_space__in=enrolled_spaces)
+        if roles.filter(role=RoleAssignment.Role.LECTURER).exists():
+            today = timezone.localdate()
+            assigned_spaces = LearningSpace.objects.filter(
+                status=LearningSpace.Status.ACTIVE,
+                offering__lecturer_assignments__lecturer=user,
+            ).filter(
+                Q(offering__lecturer_assignments__starts_at__isnull=True)
+                | Q(offering__lecturer_assignments__starts_at__lte=today),
+                Q(offering__lecturer_assignments__ends_at__isnull=True)
+                | Q(offering__lecturer_assignments__ends_at__gte=today),
+            )
+            visible |= Q(assignment__learning_space__in=assigned_spaces)
+        queryset = self.queryset.filter(visible).distinct()
+        assignment_id = self.request.query_params.get("assignment")
+        if assignment_id:
+            queryset = queryset.filter(assignment_id=assignment_id)
+        learning_space_id = self.request.query_params.get("learning_space")
+        if learning_space_id:
+            queryset = queryset.filter(assignment__learning_space_id=learning_space_id)
+        return queryset
+
+    @transaction.atomic
+    def perform_create(self, serializer):
+        user = self.request.user
+        if not active_role_assignments(user).filter(role=RoleAssignment.Role.STUDENT).exists():
+            raise PermissionDenied("Only an active student can submit course assignment work.")
+        assignment = CourseAssignment.objects.select_for_update().select_related("learning_space").get(
+            pk=serializer.validated_data["assignment"].pk,
+        )
+        if assignment.status != CourseAssignment.Status.PUBLISHED:
+            raise APIValidationError({"assignment": "Only published assignments accept submissions."})
+        if assignment.learning_space.status != LearningSpace.Status.ACTIVE:
+            raise APIValidationError({"assignment": "This course space is not active."})
+        if not CourseRegistrationItem.objects.filter(
+            offering=assignment.learning_space.offering,
+            registration__student=user,
+            registration__status=CourseRegistration.Status.APPROVED,
+        ).exists():
+            raise PermissionDenied("An approved course registration is required to submit this assignment.")
+        now = timezone.now()
+        if assignment.opens_at and now < assignment.opens_at:
+            raise APIValidationError({"assignment": "This assignment is not open for submissions yet."})
+        if assignment.due_at and now > assignment.due_at:
+            raise APIValidationError({"assignment": "The submission deadline has passed."})
+        submission = serializer.save(student=user)
+        record_audit_event(actor=user, action="course_assignment_submission.created", entity=submission,
+            after_state={"assignment_id": str(assignment.pk), "submission_number": submission.submission_number,
+                "size_bytes": submission.size_bytes, "sha256": submission.sha256,
+                "submitted_at": submission.submitted_at.isoformat()})
+
+    @action(detail=True, methods=["get"], url_path="download")
+    def download(self, request, pk=None):
+        submission = self.get_object()
+        try:
+            file_handle = submission.file.open("rb")
+        except (FileNotFoundError, OSError, ValueError) as error:
+            raise NotFound("The stored submission is unavailable.") from error
+        record_audit_event(actor=request.user, action="course_assignment_submission.downloaded", entity=submission,
+            metadata={"assignment_id": str(submission.assignment_id),
+                "student_id": str(submission.student_id), "submission_number": submission.submission_number})
+        response = FileResponse(file_handle, as_attachment=True, filename=submission.original_filename,
+            content_type=submission.mime_type)
+        response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
+        response["Content-Security-Policy"] = "default-src 'none'; sandbox"
+        return response
 
 class TimetableSessionViewSet(AdminWriteViewSet):
     queryset = TimetableSession.objects.select_related(

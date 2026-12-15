@@ -55,6 +55,8 @@ type LearningMaterialRecord = { id: string; learning_space: string; title: strin
 type CourseAnnouncementRecord = { id: string; learning_space: string; title: string; body: string; created_by: string; author_name: string; created_at: string; updated_at: string };
 type DiscussionReplyRecord = { id: string; body: string; created_by: string; author_name: string; created_at: string; updated_at: string };
 type DiscussionThreadRecord = { id: string; learning_space: string; title: string; body: string; created_by: string; author_name: string; created_at: string; updated_at: string; replies: DiscussionReplyRecord[] };
+type CourseAssignmentRecord = { id: string; learning_space: string; learning_space_title: string; offering_code: string; course_code: string; title: string; instructions: string; opens_at: string | null; due_at: string | null; allowed_formats: string[]; status: "draft" | "published"; created_by: string; created_at: string; updated_at: string };
+type CourseAssignmentSubmissionRecord = { id: string; assignment: string; assignment_title: string; course_code: string; student: string; student_name: string; student_email: string; submission_number: number; file_name: string; file_format: string; size_bytes: number; mime_type: string; submitted_at: string; download_url: string };
 type EligibilityCheck = { code: string; status: "pass" | "blocked" | "pending" | "not_required"; message: string };
 type EligibilityPreview = { status: "eligible" | "blocked" | "needs_review"; can_submit: boolean; checked_on: string; credit_summary: { total_credits: string; maximum_credits: string | null; status: string; message: string }; results: Array<{ offering_id: string; semester_id: string; course_code: string; course_title: string; semester: string; academic_year: string; credits: string | null; rule_name: string | null; registration_rule_id: string | null; approval_mode: string | null; checks: EligibilityCheck[] }> };
 type ClassGroupOption = { id: string; institution: string; offering: string; offering_code: string; course_code: string; semester_name: string; offering_status: CourseOfferingOption["status"]; code: string; name: string; capacity: number | null; is_available: boolean };
@@ -1384,26 +1386,47 @@ function CourseOfferingWorkspace({ access, canManage }: { access: string; canMan
   </section>;
 }
 
+function toLocalDateTimeInput(value: string | null) {
+  if (!value) return "";
+  const date = new Date(value);
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
 function LearningSpaceContentWorkspace({ access, space, canTeach }: { access: string; space: LearningSpaceOption; canTeach: boolean }) {
-  const [tab, setTab] = useState<"materials" | "announcements" | "discussions">("materials");
+  const [tab, setTab] = useState<"materials" | "announcements" | "discussions" | "assignments">("materials");
   const [materials, setMaterials] = useState<LearningMaterialRecord[]>([]);
   const [announcements, setAnnouncements] = useState<CourseAnnouncementRecord[]>([]);
   const [threads, setThreads] = useState<DiscussionThreadRecord[]>([]);
+  const [assignments, setAssignments] = useState<CourseAssignmentRecord[]>([]);
+  const [submissions, setSubmissions] = useState<CourseAssignmentSubmissionRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [uploadingAssignmentId, setUploadingAssignmentId] = useState("");
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [editingAssignmentId, setEditingAssignmentId] = useState("");
+  const [assignmentTitle, setAssignmentTitle] = useState("");
+  const [assignmentInstructions, setAssignmentInstructions] = useState("");
+  const [assignmentOpensAt, setAssignmentOpensAt] = useState("");
+  const [assignmentDueAt, setAssignmentDueAt] = useState("");
+  const [assignmentFormats, setAssignmentFormats] = useState<string[]>(["pdf"]);
+  const [assignmentStatus, setAssignmentStatus] = useState<"draft" | "published">("draft");
+  const formatOptions = ["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt"];
+  const canSubmit = space.my_membership_roles.includes("student");
 
   async function load() {
     setLoading(true); setError("");
     try {
       const query = `?learning_space=${encodeURIComponent(space.id)}`;
-      const [materialRows, announcementRows, threadRows] = await Promise.all([
+      const [materialRows, announcementRows, threadRows, assignmentRows, submissionRows] = await Promise.all([
         api<{ results: LearningMaterialRecord[] }>(`/learning-materials/${query}`, {}, access),
         api<{ results: CourseAnnouncementRecord[] }>(`/course-announcements/${query}`, {}, access),
         api<{ results: DiscussionThreadRecord[] }>(`/discussion-threads/${query}`, {}, access),
+        api<{ results: CourseAssignmentRecord[] }>(`/course-assignments/${query}`, {}, access),
+        api<{ results: CourseAssignmentSubmissionRecord[] }>(`/course-assignment-submissions/${query}`, {}, access),
       ]);
-      setMaterials(materialRows.results); setAnnouncements(announcementRows.results); setThreads(threadRows.results);
+      setMaterials(materialRows.results); setAnnouncements(announcementRows.results); setThreads(threadRows.results); setAssignments(assignmentRows.results); setSubmissions(submissionRows.results);
     } catch (caught) { setError(caught instanceof Error ? caught.message : "Course space content could not be loaded."); }
     finally { setLoading(false); }
   }
@@ -1435,21 +1458,116 @@ function LearningSpaceContentWorkspace({ access, space, canTeach }: { access: st
     finally { setSaving(false); }
   }
 
+  function resetAssignmentForm() {
+    setEditingAssignmentId(""); setAssignmentTitle(""); setAssignmentInstructions("");
+    setAssignmentOpensAt(""); setAssignmentDueAt(""); setAssignmentFormats(["pdf"]); setAssignmentStatus("draft");
+  }
+
+  function editAssignment(assignment: CourseAssignmentRecord) {
+    setEditingAssignmentId(assignment.id); setAssignmentTitle(assignment.title); setAssignmentInstructions(assignment.instructions);
+    setAssignmentOpensAt(toLocalDateTimeInput(assignment.opens_at)); setAssignmentDueAt(toLocalDateTimeInput(assignment.due_at));
+    setAssignmentFormats(assignment.allowed_formats); setAssignmentStatus(assignment.status);
+  }
+
+  async function saveAssignment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setSaving(true); setError(""); setNotice("");
+    const payload = {
+      learning_space: space.id,
+      title: assignmentTitle,
+      instructions: assignmentInstructions,
+      opens_at: assignmentOpensAt ? new Date(assignmentOpensAt).toISOString() : null,
+      due_at: assignmentDueAt ? new Date(assignmentDueAt).toISOString() : null,
+      allowed_formats: assignmentFormats,
+      status: assignmentStatus,
+    };
+    try {
+      await api<CourseAssignmentRecord>(editingAssignmentId ? `/course-assignments/${editingAssignmentId}/` : "/course-assignments/", {
+        method: editingAssignmentId ? "PATCH" : "POST", body: JSON.stringify(payload),
+      }, access);
+      resetAssignmentForm(); await load(); setNotice(editingAssignmentId ? "Assignment setup updated." : "Assignment setup saved.");
+    } catch (caught) { setError(caught instanceof Error ? caught.message : "The assignment could not be saved."); }
+    finally { setSaving(false); }
+  }
+
+  async function uploadSubmission(event: FormEvent<HTMLFormElement>, assignment: CourseAssignmentRecord) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+    const file = formData.get("file");
+    if (!(file instanceof File) || !file.size) { setError("Choose a file before submitting."); return; }
+    formData.set("assignment", assignment.id);
+    setUploadingAssignmentId(assignment.id); setUploadProgress(0); setError(""); setNotice("");
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const request = new XMLHttpRequest();
+        request.open("POST", `${apiBaseUrl}/course-assignment-submissions/`);
+        request.setRequestHeader("Authorization", `Bearer ${access}`);
+        request.upload.onprogress = (progressEvent) => {
+          if (progressEvent.lengthComputable) setUploadProgress(Math.round((progressEvent.loaded / progressEvent.total) * 100));
+        };
+        request.onload = () => {
+          if (request.status >= 200 && request.status < 300) { resolve(); return; }
+          let body: ApiError = {};
+          try { body = JSON.parse(request.responseText) as ApiError; } catch { /* use the HTTP status fallback */ }
+          const message = body.detail ? String(body.detail) : Object.entries(body).map(([key, value]) => `${key.replaceAll("_", " ")}: ${formatApiErrorValue(value)}`).join(" · ");
+          reject(new ApiRequestError(message || "The submission could not be uploaded.", request.status));
+        };
+        request.onerror = () => reject(new Error("The upload could not reach the server."));
+        request.ontimeout = () => reject(new Error("The upload timed out. Check the submission history before trying again."));
+        request.timeout = 120000;
+        request.send(formData);
+      });
+      form.reset(); await load(); setNotice("Submission received. Its timestamp and attempt are now in your history.");
+    } catch (caught) { setError(caught instanceof Error ? caught.message : "The submission could not be uploaded."); }
+    finally { setUploadingAssignmentId(""); setUploadProgress(null); }
+  }
+
+  async function downloadSubmission(submission: CourseAssignmentSubmissionRecord) {
+    setError("");
+    try {
+      const response = await fetch(submission.download_url, { headers: { Authorization: `Bearer ${access}` } });
+      if (!response.ok) throw new Error("This submission is unavailable or you no longer have access.");
+      const blobUrl = URL.createObjectURL(await response.blob());
+      const anchor = window.document.createElement("a");
+      anchor.href = blobUrl; anchor.download = submission.file_name; anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+    } catch (caught) { setError(caught instanceof Error ? caught.message : "The submission could not be downloaded."); }
+  }
+
   return <section className="calendar-panel" aria-labelledby="space-content-title">
     <div className="section-heading"><div><p className="eyebrow">{space.offering_code} · {space.course_code}</p><h2 id="space-content-title">{space.title}</h2><p className="subheading">{space.academic_year_name} · {space.semester_name} · Content is available to approved students and currently assigned lecturers.</p></div><button type="button" className="secondary-button" disabled={loading} onClick={() => void load()}>{loading ? "Refreshing…" : "Refresh course space"}</button></div>
     {error && <div className="state-panel error" role="alert"><p>{error}</p></div>}{notice && <p className="message success" role="status">{notice}</p>}
     <div className="tabs" role="tablist" aria-label="Course space sections">
-      {(["materials", "announcements", "discussions"] as const).map((section) => <button key={section} type="button" role="tab" aria-selected={tab === section} className={tab === section ? "active" : ""} onClick={() => setTab(section)}>{section === "materials" ? "Learning materials" : section === "announcements" ? "Announcements" : "Discussions"}</button>)}
+      {(["materials", "announcements", "discussions", "assignments"] as const).map((section) => <button key={section} type="button" role="tab" aria-selected={tab === section} className={tab === section ? "active" : ""} onClick={() => setTab(section)}>{section === "materials" ? "Learning materials" : section === "announcements" ? "Announcements" : section === "discussions" ? "Discussions" : "Assignments"}</button>)}
     </div>
     {loading ? <div className="state-panel" role="status" aria-busy="true">Loading course space content…</div> : <div className="calendar-grid">
       <div className="calendar-record-list">
         {tab === "materials" && (materials.length ? materials.map((item) => <article className="calendar-record" key={item.id}><div><strong>{item.title}</strong><span>Shared by {item.author_name} · {new Date(item.created_at).toLocaleString()}</span>{item.description && <p>{item.description}</p>}{item.external_url && <a href={item.external_url} target="_blank" rel="noreferrer">Open learning resource ↗</a>}</div></article>) : <div className="empty-inline">No learning materials have been shared in this course space.</div>)}
         {tab === "announcements" && (announcements.length ? announcements.map((item) => <article className="calendar-record" key={item.id}><div><strong>{item.title}</strong><span>Posted by {item.author_name} · {new Date(item.created_at).toLocaleString()}</span><p>{item.body}</p></div></article>) : <div className="empty-inline">No announcements have been posted.</div>)}
         {tab === "discussions" && (threads.length ? threads.map((thread) => <article className="calendar-record" key={thread.id}><div><strong>{thread.title}</strong><span>Started by {thread.author_name} · {new Date(thread.created_at).toLocaleString()}</span><p>{thread.body}</p><div className="calendar-record-actions">{thread.replies.map((post) => <p key={post.id}><strong>{post.author_name}</strong> · {new Date(post.created_at).toLocaleString()}<br />{post.body}</p>)}{thread.replies.length === 0 && <span className="field-hint">No replies yet.</span>}</div><form className="form-stack" onSubmit={(event) => void reply(event, thread)}><label>Reply<textarea name="body" rows={2} maxLength={5000} required placeholder="Add to the discussion" /></label><button type="submit" className="secondary-button" disabled={saving}>{saving ? "Posting…" : "Post reply"}</button></form></div></article>) : <div className="empty-inline">No discussions yet. Start a course question or topic.</div>)}
+        {tab === "assignments" && (assignments.length ? assignments.map((assignment) => {
+          const now = new Date();
+          const hasOpened = !assignment.opens_at || now >= new Date(assignment.opens_at);
+          const beforeDeadline = !assignment.due_at || now <= new Date(assignment.due_at);
+          const canSubmitNow = assignment.status === "published" && hasOpened && beforeDeadline;
+          const assignmentHistory = submissions.filter((submission) => submission.assignment === assignment.id);
+          return <article className="calendar-record" key={assignment.id}><div>
+            <strong>{assignment.title}</strong>
+            <span>{assignment.status === "published" ? "Published" : "Draft"}{assignment.opens_at ? ` · Opens ${new Date(assignment.opens_at).toLocaleString()}` : " · Available now"}{assignment.due_at ? ` · Due ${new Date(assignment.due_at).toLocaleString()}` : " · No deadline set"}</span>
+            {assignment.instructions && <p>{assignment.instructions}</p>}
+            <p>Allowed formats: {assignment.allowed_formats.map((format) => format.toUpperCase()).join(", ")}</p>
+            {canTeach && <button type="button" className="secondary-button" onClick={() => editAssignment(assignment)}>Edit setup</button>}
+            {canSubmit && assignment.status === "published" && (canSubmitNow
+              ? <form className="form-stack" onSubmit={(event) => void uploadSubmission(event, assignment)}><label>Choose a file<input name="file" type="file" accept={assignment.allowed_formats.map((format) => `.${format}`).join(",")} required /></label><span className="field-hint">Maximum file size: 10 MB. Each submission is saved as a separate attempt.</span>{uploadingAssignmentId === assignment.id && <div aria-live="polite"><label htmlFor={`submission-progress-${assignment.id}`}>Uploading: {uploadProgress ?? 0}%</label><progress id={`submission-progress-${assignment.id}`} max={100} value={uploadProgress ?? 0} /></div>}<button type="submit" className="primary-button" disabled={Boolean(uploadingAssignmentId)}>{uploadingAssignmentId === assignment.id ? `Uploading ${uploadProgress ?? 0}%…` : "Submit assignment"}<span>→</span></button></form>
+              : <p className="field-hint">{!hasOpened ? `Submissions open ${new Date(assignment.opens_at!).toLocaleString()}.` : "The submission deadline has passed."}</p>)}
+            <div className="calendar-record-actions"><strong>Submission history</strong>{assignmentHistory.length ? assignmentHistory.map((submission) => <p key={submission.id}>{canTeach ? `${submission.student_name} · ` : ""}Attempt {submission.submission_number} · {submission.file_name} · {Math.max(1, Math.ceil(submission.size_bytes / 1024))} KB · {new Date(submission.submitted_at).toLocaleString()} <button type="button" className="text-button" onClick={() => void downloadSubmission(submission)}>Download</button></p>) : <span className="field-hint">No submissions received.</span>}</div>
+          </div></article>;
+        }) : <div className="empty-inline">{canTeach ? "No assignments set up for this course yet." : "No published assignments are available in this course space yet."}</div>)}
       </div>
       {tab === "materials" && canTeach && <form className="form-stack calendar-form" onSubmit={(event) => void submitContent(event, "material")}><h3>Share learning material</h3><label>Title<input name="title" maxLength={180} required /></label><label>Notes <span className="optional">Optional if a link is provided</span><textarea name="description" rows={3} maxLength={5000} /></label><label>External URL <span className="optional">Optional if notes are provided</span><input name="external_url" type="url" placeholder="https://…" /></label><button type="submit" className="primary-button" disabled={saving}>{saving ? "Publishing…" : "Publish material"}<span>→</span></button></form>}
       {tab === "announcements" && canTeach && <form className="form-stack calendar-form" onSubmit={(event) => void submitContent(event, "announcement")}><h3>Post announcement</h3><label>Title<input name="title" maxLength={180} required /></label><label>Announcement<textarea name="body" rows={5} maxLength={10000} required /></label><button type="submit" className="primary-button" disabled={saving}>{saving ? "Posting…" : "Post announcement"}<span>→</span></button></form>}
       {tab === "discussions" && <form className="form-stack calendar-form" onSubmit={(event) => void submitContent(event, "discussion")}><h3>Start a discussion</h3><label>Topic<input name="title" maxLength={180} required /></label><label>Message<textarea name="body" rows={5} maxLength={10000} required /></label><button type="submit" className="primary-button" disabled={saving}>{saving ? "Posting…" : "Start discussion"}<span>→</span></button></form>}
+      {tab === "assignments" && canTeach && <form className="form-stack calendar-form" onSubmit={(event) => void saveAssignment(event)}><h3>{editingAssignmentId ? "Edit assignment setup" : "Set up an assignment"}</h3><label>Title<input value={assignmentTitle} onChange={(event) => setAssignmentTitle(event.target.value)} maxLength={180} required /></label><label>Instructions<textarea value={assignmentInstructions} onChange={(event) => setAssignmentInstructions(event.target.value)} rows={4} maxLength={10000} /></label><label>Opens <span className="optional">Optional</span><input type="datetime-local" value={assignmentOpensAt} onChange={(event) => setAssignmentOpensAt(event.target.value)} /></label><label>Deadline <span className="optional">Optional</span><input type="datetime-local" value={assignmentDueAt} onChange={(event) => setAssignmentDueAt(event.target.value)} /></label><fieldset className="form-stack"><legend>Allowed submission formats</legend>{formatOptions.map((format) => <label key={format}><input type="checkbox" checked={assignmentFormats.includes(format)} onChange={(event) => setAssignmentFormats((selected) => event.target.checked ? [...selected, format] : selected.filter((item) => item !== format))} /> {format.toUpperCase()}</label>)}</fieldset><label>Visibility<select value={assignmentStatus} onChange={(event) => setAssignmentStatus(event.target.value as "draft" | "published")}><option value="draft">Save as draft</option><option value="published">Publish for students</option></select></label><div className="button-row"><button type="submit" className="primary-button" disabled={saving}>{saving ? "Saving…" : editingAssignmentId ? "Save changes" : "Save assignment"}<span>→</span></button>{editingAssignmentId && <button type="button" className="secondary-button" disabled={saving} onClick={resetAssignmentForm}>Cancel edit</button>}</div><p className="field-hint">Students can see published assignments. File submissions and deadline enforcement are part of a later task.</p></form>}
     </div>}
   </section>;
 }

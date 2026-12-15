@@ -1,5 +1,6 @@
 import getpass
 import hashlib
+from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -8,9 +9,10 @@ from django.core.files.base import ContentFile
 from django.core.management import BaseCommand, CommandError, call_command
 from django.contrib.auth.password_validation import validate_password
 from django.db import transaction
+from django.utils import timezone
 
 from apps.identity.models import RoleAssignment
-from apps.institutions.models import AcademicYear, CourseOffering, Institution, LecturerAssignment, Programme, ProgrammeCohort, ProgrammeCurriculumCourse, RegistrationRule, Semester, StudentProgrammeEnrolment
+from apps.institutions.models import AcademicYear, CourseAssignment, CourseAssignmentSubmission, CourseOffering, CourseRegistration, Institution, LearningSpace, LecturerAssignment, Programme, ProgrammeCohort, ProgrammeCurriculumCourse, RegistrationRule, Semester, StudentProgrammeEnrolment
 from apps.admissions.models import (
     AdmissionApplication,
     ApplicantProfile,
@@ -272,6 +274,54 @@ class Command(BaseCommand):
                 lecturer=users["lecturer"],
                 defaults={"is_primary": True},
             )
+            learning_space, _ = LearningSpace.objects.get_or_create(
+                offering=semester_two_offering,
+                defaults={
+                    "title": "UI demo course space",
+                    "description": "Illustrative local course space for the LMS walkthrough.",
+                    "created_by": users["registrar"],
+                },
+            )
+            sample_assignment, _ = CourseAssignment.objects.get_or_create(
+                learning_space=learning_space,
+                title="UI demo assignment",
+                defaults={
+                    "instructions": "Illustrative local assignment. Use only a fake PDF or Office document; never upload real student work.",
+                    "opens_at": timezone.now(),
+                    "due_at": timezone.now() + timedelta(days=30),
+                    "allowed_formats": ["pdf", "docx"],
+                    "status": CourseAssignment.Status.PUBLISHED,
+                    "created_by": users["lecturer"],
+                },
+            )
+            approved_demo_registration = CourseRegistration.objects.filter(
+                student=student,
+                semester=semester_two,
+                status=CourseRegistration.Status.APPROVED,
+                items__offering=semester_two_offering,
+            ).first()
+            now = timezone.now()
+            if (
+                approved_demo_registration
+                and sample_assignment.status == CourseAssignment.Status.PUBLISHED
+                and (sample_assignment.opens_at is None or sample_assignment.opens_at <= now)
+                and (sample_assignment.due_at is None or sample_assignment.due_at >= now)
+                and not CourseAssignmentSubmission.objects.filter(assignment=sample_assignment, student=student).exists()
+            ):
+                sample_submission = CourseAssignmentSubmission(
+                    assignment=sample_assignment,
+                    student=student,
+                    submission_number=1,
+                    original_filename="illustrative-assignment-submission.pdf",
+                    size_bytes=len(self.SAMPLE_PDF),
+                    mime_type="application/pdf",
+                    sha256=hashlib.sha256(self.SAMPLE_PDF).hexdigest(),
+                )
+                sample_submission.full_clean(exclude=["file"])
+                sample_submission.file.save(
+                    "illustrative-assignment-submission.pdf", ContentFile(self.SAMPLE_PDF), save=False,
+                )
+                sample_submission.save()
             semester_two_rule, _ = RegistrationRule.objects.get_or_create(
                 institution=institution,
                 programme=programme,
@@ -307,7 +357,7 @@ class Command(BaseCommand):
         self.stdout.write("Lecturer (department-scoped): lecturer.ui-demo@example.test")
         self.stdout.write("Student (institution-scoped): student.ui-demo@example.test")
         self.stdout.write("Use the password entered at the prompt for all seven accounts.")
-        self.stdout.write("Demo data includes a student profile, cohort enrolment, one open course offering and a clearly illustrative eligibility rule, as well as an application workflow and demo identifier rule.")
+        self.stdout.write("Demo data includes a student profile, cohort enrolment, open course offerings and clearly illustrative eligibility rules, an LMS space with a published sample assignment and (after approved Semester 2 registration) one private illustrative submission, and an application workflow and demo identifier rule.")
         self.stdout.write("Rerunning this command reuses these accounts and records; it does not rewind workflow history.")
 
     def read_password(self):

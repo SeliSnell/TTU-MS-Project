@@ -1,8 +1,18 @@
 import uuid
+from pathlib import Path
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
+from django.utils import timezone
+from .storage import PrivateLearningSubmissionStorage
+
+private_learning_submission_storage = PrivateLearningSubmissionStorage()
+
+
+def course_assignment_submission_path(instance, filename):
+    extension = Path(filename).suffix.lower()
+    return f"course-submissions/{instance.assignment_id}/{instance.student_id}/{instance.pk}{extension}"
 
 class Institution(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -439,6 +449,99 @@ class DiscussionReply(models.Model):
 
     def __str__(self):
         return f"Reply to {self.thread.title}"
+
+class CourseAssignment(models.Model):
+    """Lecturer-configured assignment brief; submissions are a later workflow."""
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draft"
+        PUBLISHED = "published", "Published"
+
+    ALLOWED_FORMATS = ("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt")
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    learning_space = models.ForeignKey(LearningSpace, on_delete=models.CASCADE, related_name="assignments")
+    title = models.CharField(max_length=180)
+    instructions = models.TextField(blank=True)
+    opens_at = models.DateTimeField(null=True, blank=True)
+    due_at = models.DateTimeField(null=True, blank=True)
+    allowed_formats = models.JSONField(default=list)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.DRAFT)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="course_assignments")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["due_at", "title"]
+
+    @property
+    def institution_id(self):
+        return self.learning_space.institution_id
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if not (self.title or "").strip():
+            errors["title"] = "Assignment title is required."
+        if self.opens_at and self.due_at and self.due_at <= self.opens_at:
+            errors["due_at"] = "The deadline must be after the opening date and time."
+        if not isinstance(self.allowed_formats, list) or not self.allowed_formats:
+            errors["allowed_formats"] = "Choose at least one allowed submission format."
+        elif any(not isinstance(item, str) or item not in self.ALLOWED_FORMATS for item in self.allowed_formats):
+            errors["allowed_formats"] = "Choose only supported formats: " + ", ".join(self.ALLOWED_FORMATS) + "."
+        elif len(set(self.allowed_formats)) != len(self.allowed_formats):
+            errors["allowed_formats"] = "Each allowed format can be selected only once."
+        if errors:
+            raise ValidationError(errors)
+
+    def __str__(self):
+        return f"{self.learning_space.title} — {self.title}"
+
+class CourseAssignmentSubmission(models.Model):
+    """One immutable upload attempt for a student and course assignment."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    assignment = models.ForeignKey(CourseAssignment, on_delete=models.PROTECT, related_name="submissions")
+    student = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="course_assignment_submissions")
+    submission_number = models.PositiveSmallIntegerField()
+    file = models.FileField(storage=private_learning_submission_storage, upload_to=course_assignment_submission_path, max_length=500)
+    original_filename = models.CharField(max_length=180)
+    size_bytes = models.PositiveBigIntegerField()
+    mime_type = models.CharField(max_length=120)
+    sha256 = models.CharField(max_length=64)
+    submitted_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["assignment_id", "student_id", "submission_number"]
+        constraints = [models.UniqueConstraint(fields=["assignment", "student", "submission_number"], name="unique_course_assignment_submission_attempt")]
+        indexes = [models.Index(fields=["assignment", "student", "submitted_at"], name="course_subm_history_idx")]
+
+    @property
+    def institution_id(self):
+        return self.assignment.institution_id
+
+    def clean(self):
+        super().clean()
+        if self.assignment_id:
+            assignment = self.assignment
+            if assignment.status != CourseAssignment.Status.PUBLISHED:
+                raise ValidationError({"assignment": "Only published assignments accept submissions."})
+            now = timezone.now()
+            if assignment.opens_at and now < assignment.opens_at:
+                raise ValidationError({"assignment": "This assignment is not open for submissions yet."})
+            if assignment.due_at and now > assignment.due_at:
+                raise ValidationError({"assignment": "The submission deadline has passed."})
+        if self.submission_number < 1:
+            raise ValidationError({"submission_number": "Submission number must be at least 1."})
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError("Submitted files and timestamps are immutable. Upload a new attempt instead.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Submission history cannot be deleted.")
+
+    def __str__(self):
+        return f"{self.assignment.title} — attempt {self.submission_number}"
 
 class ClassGroup(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
